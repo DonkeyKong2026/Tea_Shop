@@ -60,6 +60,74 @@ ECHO outputs 5 V. Without the divider it can damage the Pi's 3.3 V GPIO pins.
 - `liquid_dispenser.pdf`: liquid dispenser drawing.
 - `gripper_intake.pdf`: gripper intake drawing.
 
+## Pin connections
+
+Pi pins are BCM GPIO numbers. "Header" is the physical pin on the 40-pin header. Taken from `src/master/pins.py` plus the 3-axis arm (`src/arm/cup_grab.py`).
+
+### Raspberry Pi GPIO
+
+| GPIO | Header | Connected to |
+|---|---|---|
+| 0 | 27 | Do not use (HAT ID EEPROM) |
+| 1 | 28 | Do not use (HAT ID EEPROM) |
+| 2 | 3 | I2C SDA: MCP9808 temperature sensor, MCP23017 GPIO extender |
+| 3 | 5 | I2C SCL: MCP9808 temperature sensor, MCP23017 GPIO extender |
+| 4 | 7 | Free: spare for future tap-to-pay HC-SR04 trigger |
+| 5 | 29 | HC-SR04 wake sensor TRIG |
+| 6 | 31 | HC-SR04 wake sensor ECHO (through the voltage divider) |
+| 7 | 26 | Touchscreen SPI0 CE1 (touch chip select) |
+| 8 | 24 | Touchscreen SPI0 CE0 (LCD chip select) |
+| 9 | 21 | Touchscreen SPI0 MISO |
+| 10 | 19 | Touchscreen SPI0 MOSI |
+| 11 | 23 | Touchscreen SPI0 SCLK |
+| 12 | 32 | 3-axis arm gripper servo (MG90S) signal |
+| 13 | 33 | Sugar shaker servo signal |
+| 14 | 8 | Free (UART TX) |
+| 15 | 10 | Free (UART RX) |
+| 16 | 36 | RGB status LED red |
+| 17 | 11 | Touchscreen touch IRQ |
+| 18 | 12 | Heating pad driver |
+| 19 | 35 | Free: spare for future tap-to-pay HC-SR04 echo |
+| 20 | 38 | RGB status LED green |
+| 21 | 40 | RGB status LED blue |
+| 22 | 15 | Turntable DRV8833 BIN1 |
+| 23 | 16 | Turntable DRV8833 AIN1 |
+| 24 | 18 | Touchscreen LCD data/command |
+| 25 | 22 | Touchscreen LCD reset |
+| 26 | 37 | Turntable DRV8833 BIN2 |
+| 27 | 13 | Turntable DRV8833 AIN2 |
+
+### MCP23017 GPIO extender (I2C address 0x20, A0-A2 to ground)
+
+| Pin | Chip pin | Connected to |
+|---|---|---|
+| GPA0 | 21 | Pour pump/valve enable (placeholder) |
+| GPA1 | 22 | Boba dispenser enable (placeholder) |
+| GPA2 | 23 | Stir arm enable (placeholder) |
+| GPA3-GPA7 | 24-28 | Free |
+| GPB0 | 1 | 3-axis arm base DRV8825 STEP |
+| GPB1 | 2 | 3-axis arm shoulder DRV8825 STEP |
+| GPB2 | 3 | 3-axis arm elbow DRV8825 STEP |
+| GPB3 | 4 | 3-axis arm base DRV8825 DIR |
+| GPB4 | 5 | 3-axis arm shoulder DRV8825 DIR |
+| GPB5 | 6 | 3-axis arm elbow DRV8825 DIR |
+| GPB6-GPB7 | 7-8 | Free |
+
+### I2C addresses
+
+| Address | Device |
+|---|---|
+| 0x18 | MCP9808 temperature sensor |
+| 0x20 | MCP23017 GPIO extender |
+
+### Old pins still in standalone scripts
+
+| Script | Old pin |
+|---|---|
+| `src/turntable/stepper_rotate.py` | BIN2 on GPIO 17 (now GPIO 26) |
+| `src/Shaker/Shaker_move.py` | Servo on GPIO 18 (now GPIO 13) |
+| `src/claw/claw.py` | Servo on GPIO 18 (GPIO 18 is the heater) |
+
 ## Running code on the Pi
 Run scripts from their own folder so local imports resolve:
 ```bash
