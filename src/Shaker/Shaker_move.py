@@ -1,7 +1,7 @@
 import time
 import RPi.GPIO as GPIO
 
-SERVO = 18
+SERVO = 13
 GPIO.setmode(GPIO.BCM)
 GPIO.setup(SERVO, GPIO.OUT)
 

@@ -11,9 +11,9 @@ Wiring:
     Shoulder driver  STEP  GPB1 (chip pin 2)   DIR  GPB4 (chip pin 5)
     Elbow driver     STEP  GPB2 (chip pin 3)   DIR  GPB5 (chip pin 6)
 
-    Gripper servo    signal GPIO 12 (Pi header pin 32), the spare that
-                     pins.py keeps for the arm servo. The extender has no PWM,
-                     so the servo has to be on the Pi.
+    Claw servo       signal GPIO 12 (Pi header pin 32), ARM_SERVO in
+                     pins.py. The extender has no PWM, so the servo has to be
+                     on the Pi.
 
     MCP23017: SDA to GPIO 2 (pin 3), SCL to GPIO 3 (pin 5), VDD and RESET to
     3.3 V, VSS and A0-A2 to ground.

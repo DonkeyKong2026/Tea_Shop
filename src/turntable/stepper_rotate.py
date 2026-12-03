@@ -6,7 +6,7 @@ import RPi.GPIO as GPIO
 AIN1 = 23
 AIN2 = 27
 BIN1 = 22
-BIN2 = 17
+BIN2 = 26
 
 GPIO.setmode(GPIO.BCM)
 GPIO.setup(AIN1, GPIO.OUT, initial=0)

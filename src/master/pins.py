@@ -37,6 +37,8 @@ SHAKER_SERVO = 13                 # sugar shaker servo (moved from 18)
 
 RGB = (16, 20, 21)                # status LED red, green, blue
 
+ARM_SERVO = 12                    # 3-axis arm gripper servo (src/arm/cup_grab.py)
+
 # 3.5-inch SPI touchscreen (waveshare35a-style). Confirm against the board's back labels.
 DISPLAY_PINS = {
     7: "SPI0 CE1 (touch chip select)",
@@ -53,6 +55,8 @@ DISPLAY_PINS = {
 MCP_POUR = 0                      # GPA0: pour pump/valve (placeholder)
 MCP_BOBA = 1                      # GPA1: boba dispenser (placeholder)
 MCP_ARM = 2                       # GPA2: stir arm (placeholder)
+MCP_ARM_STEP = (8, 9, 10)         # GPB0-GPB2: 3-axis arm base, shoulder, elbow STEP
+MCP_ARM_DIR = (11, 12, 13)        # GPB3-GPB5: 3-axis arm base, shoulder, elbow DIR
 
 # ---- I2C addresses -------------------------------------------------------
 MCP23017_ADDR = 0x20
@@ -75,10 +79,16 @@ PINS = [
     Pin("RGB_B", "rgb", "status LED blue", "PI", RGB[2]),
     Pin("SPARE_4", "spare", "tap-to-pay HC-SR04 trigger (future)", "PI", 4),
     Pin("SPARE_19", "spare", "tap-to-pay HC-SR04 echo (future)", "PI", 19),
-    Pin("SPARE_12", "spare", "stir arm servo, if it is one (future)", "PI", 12),
+    Pin("ARM_SERVO", "3-axis arm", "gripper servo", "PI", ARM_SERVO),
     Pin("POUR", "pour", "pour pump/valve enable", "MCP", MCP_POUR),
     Pin("BOBA", "boba", "boba dispenser enable", "MCP", MCP_BOBA),
     Pin("ARM", "arm", "stir arm enable", "MCP", MCP_ARM),
+    Pin("ARM_STEP_B", "3-axis arm", "base DRV8825 STEP", "MCP", MCP_ARM_STEP[0]),
+    Pin("ARM_STEP_S", "3-axis arm", "shoulder DRV8825 STEP", "MCP", MCP_ARM_STEP[1]),
+    Pin("ARM_STEP_E", "3-axis arm", "elbow DRV8825 STEP", "MCP", MCP_ARM_STEP[2]),
+    Pin("ARM_DIR_B", "3-axis arm", "base DRV8825 DIR", "MCP", MCP_ARM_DIR[0]),
+    Pin("ARM_DIR_S", "3-axis arm", "shoulder DRV8825 DIR", "MCP", MCP_ARM_DIR[1]),
+    Pin("ARM_DIR_E", "3-axis arm", "elbow DRV8825 DIR", "MCP", MCP_ARM_DIR[2]),
 ] + [Pin(f"LCD_{n}", "display", purpose, "PI", n) for n, purpose in DISPLAY_PINS.items()]
 
 

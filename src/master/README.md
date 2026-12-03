@@ -54,10 +54,16 @@ RGB_G      rgb          PI 20      status LED green
 RGB_B      rgb          PI 21      status LED blue
 SPARE_4    spare        PI 4       tap-to-pay HC-SR04 trigger (future)
 SPARE_19   spare        PI 19      tap-to-pay HC-SR04 echo (future)
-SPARE_12   spare        PI 12      stir arm servo, if it is one (future)
+ARM_SERVO  3-axis arm   PI 12      gripper servo
 POUR       pour         MCP GPA0   pour pump/valve enable
 BOBA       boba         MCP GPA1   boba dispenser enable
 ARM        arm          MCP GPA2   stir arm enable
+ARM_STEP_B 3-axis arm   MCP GPB0   base DRV8825 STEP
+ARM_STEP_S 3-axis arm   MCP GPB1   shoulder DRV8825 STEP
+ARM_STEP_E 3-axis arm   MCP GPB2   elbow DRV8825 STEP
+ARM_DIR_B  3-axis arm   MCP GPB3   base DRV8825 DIR
+ARM_DIR_S  3-axis arm   MCP GPB4   shoulder DRV8825 DIR
+ARM_DIR_E  3-axis arm   MCP GPB5   elbow DRV8825 DIR
 LCD_7      display      PI 7       SPI0 CE1 (touch chip select)
 LCD_8      display      PI 8       SPI0 CE0 (LCD chip select)
 LCD_9      display      PI 9       SPI0 MISO

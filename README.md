@@ -4,7 +4,7 @@ Our final project for Scientific Instrumentation (PHYS-351). It's a Raspberry Pi
 - a stepper-driven turntable
 - a liquid dispenser
 - a heated plate with a temperature-status LED
-- a servo claw
+- a 3-axis arm (stepper motors) with a servo claw
 - a tap-to-pay step that uses an ultrasonic sensor
 - a speaker system that plays music for the destination you pick
 
@@ -18,7 +18,7 @@ src/
   music/                Speaker system: destination selector that plays an mp3 per country
   turntable/            Stepper motor control for the turntable
   temperature/          Heating pad, MCP9808 temperature sensor, RGB status LED
-  claw/                 Servo claw / gripper (to be repurposed for the salt shaker)
+  arm/                  3-axis arm: stepper motors for movement, servo for the claw
   payment/              HC-SR04 ultrasonic "tap card to pay" reader
 docs/cad/               CAD drawings (PDF)
 assets/images/          Images used by the website, plus build and lab photos
@@ -41,8 +41,8 @@ All three scripts let you choose a country and play that country's mp3 with `mpg
 - `rgb.py`: changes the LED color to show the surrounding temperature: green for cold, yellow for warm, red for hot. It uses a single 4-prong multicolor LED and the MCP9808 temperature sensor.
 - `mcp9808_mod.py`: driver class for the MCP9808 sensor. It must stay in the same folder as `rgb.py` so `rgb.py` can import it.
 
-### Claw (`src/claw/`)
-- `claw.py`: rotates the first claw design with a servo. It will be repurposed for the salt shaker code but stays here for now for further editing.
+### Arm (`src/arm/`)
+- `cup_grab.py`: the only arm code. It moves the base, shoulder and elbow stepper motors (DRV8825 drivers on the MCP23017 extender) to pick up a cup, and opens and closes the claw with the MG90S servo on GPIO 12. Set the cup position at the top of the file.
 
 ### Payment (`src/payment/`)
 - `card_reader.py`: reads an HC-SR04 ultrasonic sensor and counts a "card tap" when something is held within 10 cm for 3 readings in a row. The fullscreen UI uses it for the pay step. Run it on its own (`python3 card_reader.py`) to print live distances and test the wiring.
@@ -62,7 +62,7 @@ ECHO outputs 5 V. Without the divider it can damage the Pi's 3.3 V GPIO pins.
 
 ## Pin connections
 
-Pi pins are BCM GPIO numbers. "Header" is the physical pin on the 40-pin header. Taken from `src/master/pins.py` plus the 3-axis arm (`src/arm/cup_grab.py`).
+Pi pins are BCM GPIO numbers. "Header" is the physical pin on the 40-pin header. Taken from `src/master/pins.py`. Run `python3 pins.py` in `src/master/` to print the table and check for pins used twice.
 
 ### Raspberry Pi GPIO
 
@@ -80,8 +80,8 @@ Pi pins are BCM GPIO numbers. "Header" is the physical pin on the 40-pin header.
 | 9 | 21 | Touchscreen SPI0 MISO |
 | 10 | 19 | Touchscreen SPI0 MOSI |
 | 11 | 23 | Touchscreen SPI0 SCLK |
-| 12 | 32 | 3-axis arm gripper servo (MG90S) signal |
-| 13 | 33 | Sugar shaker servo signal |
+| 12 | 32 | 3-axis arm claw servo (MG90S) signal (`src/arm/cup_grab.py`) |
+| 13 | 33 | Sugar shaker servo signal (`src/Shaker/Shaker_move.py`) |
 | 14 | 8 | Free (UART TX) |
 | 15 | 10 | Free (UART RX) |
 | 16 | 36 | RGB status LED red |
@@ -94,7 +94,7 @@ Pi pins are BCM GPIO numbers. "Header" is the physical pin on the 40-pin header.
 | 23 | 16 | Turntable DRV8833 AIN1 |
 | 24 | 18 | Touchscreen LCD data/command |
 | 25 | 22 | Touchscreen LCD reset |
-| 26 | 37 | Turntable DRV8833 BIN2 |
+| 26 | 37 | Turntable DRV8833 BIN2 (`src/turntable/stepper_rotate.py`) |
 | 27 | 13 | Turntable DRV8833 AIN2 |
 
 ### MCP23017 GPIO extender (I2C address 0x20, A0-A2 to ground)
@@ -120,14 +120,6 @@ Pi pins are BCM GPIO numbers. "Header" is the physical pin on the 40-pin header.
 | 0x18 | MCP9808 temperature sensor |
 | 0x20 | MCP23017 GPIO extender |
 
-### Old pins still in standalone scripts
-
-| Script | Old pin |
-|---|---|
-| `src/turntable/stepper_rotate.py` | BIN2 on GPIO 17 (now GPIO 26) |
-| `src/Shaker/Shaker_move.py` | Servo on GPIO 18 (now GPIO 13) |
-| `src/claw/claw.py` | Servo on GPIO 18 (GPIO 18 is the heater) |
-
 ## Running code on the Pi
 Run scripts from their own folder so local imports resolve:
 ```bash
@@ -148,7 +140,7 @@ When the repo was reorganized, files moved as follows:
 | `HEATER.PY` | `src/temperature/heater.py` |
 | `RGB.py` | `src/temperature/rgb.py` |
 | `mcp9808_mod (1).py` | `src/temperature/mcp9808_mod.py` |
-| `claw.py` | `src/claw/claw.py` |
+| `claw.py` | Removed, replaced by `src/arm/cup_grab.py` |
 | `Diddy_Liquid_Dispenser (1).pdf` | `docs/cad/liquid_dispenser.pdf` |
 | `GRIPPER INTAKE (1).pdf` | `docs/cad/gripper_intake.pdf` |
 | `Diddy_Kong.png` | `assets/images/diddy-kong.png` |
@@ -169,4 +161,4 @@ When you add an image to the website, put it in `assets/images/` and reference i
 
 **Week 1:** `vibescode.py`, `vibecode.py` and `musicwithstyle.py` are the music code for the output setup. They are now in `src/music/`.
 
-**Week 2:** Added `stepperrotate.py`, `RGB.py`, `mcp9808_mod.py`, `HEATER.py` and `claw.py`. They are now in `src/turntable/`, `src/temperature/` and `src/claw/`, described above.
+**Week 2:** Added `stepperrotate.py`, `RGB.py`, `mcp9808_mod.py`, `HEATER.py` and `claw.py`. They are now in `src/turntable/` and `src/temperature/`, described above. `claw.py` was later replaced by `src/arm/cup_grab.py`.
