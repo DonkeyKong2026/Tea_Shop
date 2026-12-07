@@ -1,6 +1,12 @@
 """
 Picks up a cup with the 3-axis arm and puts it back.
 
+Motion: moves between places follow a half ellipse that leaves straight up and
+lands straight down, so the jaws come down over the cup. Every move starts and
+stops with zero speed and zero acceleration (a minimum-jerk profile), so the
+cup is not jolted. Lifting and lowering the cup are straight up and down with
+the same gentle start and stop.
+
 Wiring:
 
     The stepper drivers run from the MCP23017 GPIO extender at 0x20, the same
@@ -34,6 +40,11 @@ CUP_Z = 50
 CUP_H = 75
 LIFT = 30
 
+# seconds per move
+MOVE_TIME = 4
+CARRY_TIME = 4
+POINTS = 50
+
 L1 = 140
 L2 = 125
 SHOULDER_Z = 145
@@ -49,7 +60,6 @@ OLATB = 0x15
 STEP_BITS = [0, 1, 2]
 DIR_BITS = [3, 4, 5]
 STEPS_PER_DEG = [3 * 3200 / 360, 4 * 3200 / 360, 4 * 3200 / 360]
-STEP_DELAY = 0.0002
 
 SERVO_PIN = 12
 GRIP_CLOSED = 0
@@ -84,7 +94,42 @@ def arm_angles(x, y, rim_z):
     return [base, t1, t2]
 
 
-def move_to(target):
+def arm_position(angles):
+    base = math.radians(angles[0])
+    t1 = math.radians(angles[1])
+    t2 = math.radians(angles[2])
+    w = L1 * math.cos(t1) + L2 * math.cos(t2)
+    v = L1 * math.sin(t1) + L2 * math.sin(t2)
+    d = w + CUP_AHEAD_OF_W
+    X = -d * math.sin(base) + SIDE_OFFSET * math.cos(base)
+    Y = d * math.cos(base) + SIDE_OFFSET * math.sin(base)
+    return [Y, X, v + SHOULDER_Z - RIM_BELOW_W]
+
+
+def smooth(u):
+    # zero speed and zero acceleration at both ends
+    return 10 * u**3 - 15 * u**4 + 6 * u**5
+
+
+def path(p0, p1, height):
+    # half ellipse from p0 to p1 that rises height above the line between them
+    points = []
+    for k in range(POINTS + 1):
+        phi = math.pi * smooth(k / POINTS)
+        f = (1 - math.cos(phi)) / 2
+        x = p0[0] + (p1[0] - p0[0]) * f
+        y = p0[1] + (p1[1] - p0[1]) * f
+        z = p0[2] + (p1[2] - p0[2]) * f + height * math.sin(phi)
+        points.append(arm_angles(x, y, z))
+    return points
+
+
+def follow(points, seconds):
+    for target in points[1:]:
+        move_to(target, seconds / POINTS)
+
+
+def move_to(target, seconds):
     moves = []
     dirs = 0
     for i in range(3):
@@ -98,15 +143,19 @@ def move_to(target):
     bus.write_byte_data(MCP_ADDR, OLATB, dirs)
 
     total = max(moves)
+    start = time.perf_counter()
     for k in range(total):
         steps = 0
         for i in range(3):
             if (k + 1) * moves[i] // total > k * moves[i] // total:
                 steps |= 1 << STEP_BITS[i]
         bus.write_byte_data(MCP_ADDR, OLATB, dirs | steps)
-        time.sleep(STEP_DELAY)
         bus.write_byte_data(MCP_ADDR, OLATB, dirs)
-        time.sleep(STEP_DELAY)
+        wait = start + (k + 1) * seconds / total - time.perf_counter()
+        if wait > 0:
+            time.sleep(wait)
+    if total == 0:
+        time.sleep(seconds)
 
 
 def set_grip(angle):
@@ -114,11 +163,17 @@ def set_grip(angle):
     time.sleep(0.5)
 
 
-rim_z = CUP_Z + CUP_H
-grab = arm_angles(CUP_X, CUP_Y, rim_z)
-above = arm_angles(CUP_X, CUP_Y, rim_z + LIFT)
-print(f"grab:  base {grab[0]:.1f}, shoulder {grab[1]:.1f}, forearm {grab[2]:.1f}")
-print(f"above: base {above[0]:.1f}, shoulder {above[1]:.1f}, forearm {above[2]:.1f}")
+home = arm_position(START)
+cup = [CUP_X, CUP_Y, CUP_Z + CUP_H]
+above = [CUP_X, CUP_Y, CUP_Z + CUP_H + LIFT]
+
+# work out every path first so the arm never starts a move it can't finish
+to_cup = path(home, cup, LIFT)
+lift = path(cup, above, 0)
+lower = path(above, cup, 0)
+to_home = path(cup, home, LIFT)
+grab = to_cup[-1]
+print(f"grab: base {grab[0]:.1f}, shoulder {grab[1]:.1f}, forearm {grab[2]:.1f}")
 
 bus = smbus2.SMBus(1)
 # GPB0-GPB5 outputs, GPB6-GPB7 left as inputs
@@ -133,18 +188,16 @@ pos = [round(-START[i] * STEPS_PER_DEG[i]) for i in range(3)]
 
 # pick up the cup
 set_grip(GRIP_OPEN)
-move_to(above)
-move_to(grab)
+follow(to_cup, MOVE_TIME)
 set_grip(GRIP_CLOSED)
-move_to(above)
+follow(lift, CARRY_TIME)
 
 input("Press Enter to put the cup back")
 
 # put it back and go home
-move_to(grab)
+follow(lower, CARRY_TIME)
 set_grip(GRIP_OPEN)
-move_to(above)
-move_to(START)
+follow(to_home, MOVE_TIME)
 set_grip(GRIP_CLOSED)
 
 servo.stop()
