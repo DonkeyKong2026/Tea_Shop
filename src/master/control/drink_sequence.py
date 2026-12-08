@@ -1,6 +1,6 @@
 """The drink-making sequence: a list of Steps run in order.
 
-To add a station (the real arm, payment, music...), write a new Step class with
+To add a station (the real arm, payment...), write a new Step class with
 a `name` and a `run(drink) -> True`, and put it in the list in build_default_steps.
 """
 
@@ -24,27 +24,6 @@ class PourStep:
         return self.pour.move()
 
 
-class DispenseStep:
-    name = "Adding boba and sugar"
-
-    def __init__(self, boba, shaker):
-        self.boba = boba
-        self.shaker = shaker
-
-    def run(self, drink):
-        return self.boba.move() and self.shaker.move()
-
-
-class StirStep:
-    name = "Stirring"
-
-    def __init__(self, arm):
-        self.arm = arm
-
-    def run(self, drink):
-        return self.arm.move()
-
-
 class ServeStep:
     name = "Serving"
 
@@ -56,14 +35,12 @@ class ServeStep:
         return True
 
 
-def build_default_steps(turntable, pour, boba, shaker, arm, sink):
+def build_default_steps(turntable, pour, sink):
     return [
         RotateStep(turntable),
         PourStep(pour),
         RotateStep(turntable),
-        DispenseStep(boba, shaker),
         RotateStep(turntable),
-        StirStep(arm),
         RotateStep(turntable),
         ServeStep(sink),
     ]

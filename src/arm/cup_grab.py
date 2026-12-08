@@ -10,8 +10,8 @@ the same gentle start and stop.
 Wiring:
 
     The stepper drivers run from the MCP23017 GPIO extender at 0x20, the same
-    one in src/master/pins.py. Bank B is free there (bank A has pour, boba
-    and arm on GPA0-GPA2).
+    one in src/master/pins.py. Bank B is free there (bank A has the pour on
+    GPA0).
 
     Base driver      STEP  GPB0 (chip pin 1)   DIR  GPB3 (chip pin 4)
     Shoulder driver  STEP  GPB1 (chip pin 2)   DIR  GPB4 (chip pin 5)

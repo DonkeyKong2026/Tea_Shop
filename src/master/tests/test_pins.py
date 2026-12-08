@@ -1,6 +1,6 @@
 from pins import PINS, Pin, find_duplicates
 
-TIMING_OWNERS = {"stepper", "wake sensor", "heater", "shaker", "rgb"}
+TIMING_OWNERS = {"stepper", "wake sensor"}
 
 
 def test_no_duplicate_pins():
@@ -8,8 +8,8 @@ def test_no_duplicate_pins():
 
 
 def test_find_duplicates_detects_clash():
-    pins = [Pin("a", "heater", "x", "PI", 18), Pin("b", "shaker", "y", "PI", 18)]
-    assert find_duplicates(pins) == [("PI", 18)]
+    pins = [Pin("a", "stepper", "x", "PI", 22), Pin("b", "wake sensor", "y", "PI", 22)]
+    assert find_duplicates(pins) == [("PI", 22)]
 
 
 def test_timing_and_pwm_pins_are_on_pi():

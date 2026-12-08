@@ -1,4 +1,4 @@
-"""Tiny particle systems: fireflies, fireworks, steam. Kept small for the Pi."""
+"""Tiny particle systems: fireflies and fireworks. Kept small for the Pi."""
 import math
 import random
 
@@ -101,15 +101,3 @@ class Fireworks:
             p.setPen(QPen(look.with_alpha(c.lighter(130), fade), 2.4, Qt.SolidLine, Qt.RoundCap))
             p.drawPoint(QPointF(x, y))
 
-
-def draw_steam(p, x, y, t, strength):
-    """Soft puffs rising from (x, y); stronger = more and brighter puffs. Stateless."""
-    n = 4 + int(round(4 * strength))
-    p.setPen(Qt.NoPen)
-    for k in range(n):
-        life = (t * 0.45 + k / n) % 1.0
-        px = x - life * 10 + math.sin(life * 5 + k) * 4
-        py = y - life * 56
-        r = 2.5 + life * 9
-        p.setBrush(QColor(245, 242, 236, int(255 * (0.22 + 0.38 * strength) * (1 - life) ** 0.8)))
-        p.drawEllipse(QPointF(px, py), r, r)

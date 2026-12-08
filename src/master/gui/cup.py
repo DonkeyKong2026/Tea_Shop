@@ -4,36 +4,29 @@ CupAnimation follows the controller's step names. Each step sets a
 target stage. the cup's values only ever move forwards towards it, so a fast or
 slow machine just makes the next animation start from wherever the cup is.
 """
-import math
-
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainterPath, QPen, QPolygonF
 
 from gui import look
 
 FILL = 0.75          # tea fills the cup to about 75 %
-PEARLS = 12
-TOTAL_STEPS = 7      # four turns, pour, boba + sugar, stir (Serving is the READY screen)
+TOTAL_STEPS = 5      # four turns and the pour (Serving is the READY screen)
 
-# stage -> (slide, fill, pearls, lid, swirling)
+# stage -> (slide, fill, lid)
 TARGETS = [
-    (0.0, 0.0, 0, 0.0, False),     # 0 nothing yet
-    (1.0, 0.0, 0, 0.0, False),     # 1 cup slides to centre
-    (1.0, FILL, 0, 0.0, False),    # 2 pouring tea
-    (1.0, FILL, PEARLS, 0.0, False),   # 3 boba and sugar
-    (1.0, FILL, PEARLS, 0.0, True),    # 4 stirring
-    (1.0, FILL, PEARLS, 1.0, False),   # 5 lid and straw
+    (0.0, 0.0, 0.0),     # 0 nothing yet
+    (1.0, 0.0, 0.0),     # 1 cup slides to centre
+    (1.0, FILL, 0.0),    # 2 pouring tea
+    (1.0, FILL, 1.0),    # 3 lid and straw
 ]
-STEP_STAGE = {"Pouring tea": 2, "Adding boba and sugar": 3, "Stirring": 4}
-TURN_STAGE = {1: 1, 4: 5}          # turns 2 and 3 hold
+STEP_STAGE = {"Pouring tea": 2}
+TURN_STAGE = {1: 1, 4: 3}          # turns 2 and 3 hold
 
 # seconds for each animation
-SLIDE_S, POUR_S, PEARLS_S, LID_S = 0.9, 2.5, 2.0, 1.2
+SLIDE_S, POUR_S, LID_S = 0.9, 2.5, 1.2
 
 JAPANESE = {
     "Pouring tea": "注いでいます",
-    "Adding boba and sugar": "タピオカと砂糖",
-    "Stirring": "かき混ぜています",
     "Serving": "お待たせしました",
 }
 
@@ -61,14 +54,7 @@ class CupAnimation:
         self.label = ""
         self.slide = 0.0
         self.fill = 0.0
-        self.pearls = 0.0
         self.lid = 0.0
-        self.swirl = 0.0          # accumulated swirl angle (radians)
-        self.sugar_t = None       # seconds since the sugar went in
-
-    @property
-    def swirling(self):
-        return TARGETS[self.stage][4]
 
     def on_step(self, name):
         stage = self.stage
@@ -79,8 +65,6 @@ class CupAnimation:
             stage = STEP_STAGE.get(name, stage)
         if name != "Serving":
             self.steps_done = min(TOTAL_STEPS, self.steps_done + 1)
-        if stage >= 3 > self.stage:
-            self.sugar_t = 0.0
         self.stage = max(self.stage, stage)    # never backwards
         self.label = step_label(name, self.turns)
 
@@ -88,20 +72,15 @@ class CupAnimation:
         return TARGETS[self.stage]
 
     def advance(self, dt):
-        slide, fill, pearls, lid, swirling = TARGETS[self.stage]
+        slide, fill, lid = TARGETS[self.stage]
         self.slide = min(slide, self.slide + dt / SLIDE_S) if slide > self.slide else self.slide
         self.fill = min(fill, self.fill + dt * FILL / POUR_S) if fill > self.fill else self.fill
-        self.pearls = min(pearls, self.pearls + dt * PEARLS / PEARLS_S) if pearls > self.pearls else self.pearls
         self.lid = min(lid, self.lid + dt / LID_S) if lid > self.lid else self.lid
-        if swirling:
-            self.swirl += dt * 2.6
-        if self.sugar_t is not None:
-            self.sugar_t += dt
 
     def finish(self):
         """Jump to the finished cup (used for the READY screen)."""
         self.stage = len(TARGETS) - 1
-        self.slide, self.fill, self.pearls, self.lid = 1.0, FILL, float(PEARLS), 1.0
+        self.slide, self.fill, self.lid = 1.0, FILL, 1.0
 
 
 # compiling
@@ -169,7 +148,7 @@ class CupArt:
         cup = look.load_asset("cup.png")
         self.shape = art_shape() if cup is not None else code_shape()
         self.glass_src = cup.copy(*CUP_ART_BOX) if cup is not None else None
-        self.glass = self.pearl = None
+        self.glass = None
 
     def prepare(self, scale):
         if scale == self.scale:
@@ -177,31 +156,13 @@ class CupArt:
         self.scale = scale
         if self.glass_src is not None:
             self.glass = look.scaled(self.glass_src, self.shape.width, self.shape.height, scale)
-        pearl = look.load_asset("pearl.png")
-        if pearl is not None:
-            self.pearl = look.scaled(pearl, 11, 11, scale, (4, 2, 12, 12))
 
 
 def _ease_out(x):
     return 1 - (1 - x) ** 3
 
 
-def _bounce(x):
-    """easeOutBounce: falls and settles with a small bounce."""
-    n, d = 7.5625, 2.75
-    if x < 1 / d:
-        return n * x * x
-    if x < 2 / d:
-        x -= 1.5 / d
-        return n * x * x + 0.75
-    if x < 2.5 / d:
-        x -= 2.25 / d
-        return n * x * x + 0.9375
-    x -= 2.625 / d
-    return n * x * x + 0.984375
-
-
-def draw_cup(p, cup, tea, t, art):
+def draw_cup(p, cup, tea, art):
     shape = art.shape
     cx = START_X + (CENTRE_X - START_X) * _ease_out(cup.slide)
     tea_col, glow_col = QColor(tea.tea), QColor(tea.glow)
@@ -228,36 +189,6 @@ def draw_cup(p, cup, tea, t, art):
         p.setBrush(look.with_alpha(QColor("#FFF6E8"), 0.35))
         hw = shape.half_width(level)
         p.drawEllipse(QRectF(cx - hw, level - 2, 2 * hw, 4))
-        if cup.swirling:
-            p.setPen(QPen(look.with_alpha(tea_col.darker(150), 0.75), 2.0, Qt.SolidLine, Qt.RoundCap))
-            p.setBrush(Qt.NoBrush)
-            mid = (level + in_bottom) / 2 - 6
-            for k, (w, h) in enumerate(((44, 26), (26, 14))):
-                a = cup.swirl * 57.3 * (1 if k == 0 else 1.4) + k * 140
-                p.drawArc(QRectF(cx - w / 2, mid - h / 2, w, h), int(a * 16), 120 * 16)
-            p.setPen(Qt.NoPen)
-
-    # pearls: fall from the rim and bounce, then circle while stirring
-    pearls = []
-    for i in range(min(int(math.ceil(cup.pearls)), PEARLS)):
-        a = i * 2.39996 + cup.swirl
-        rest_y = in_bottom - 5 - (i // 4) * 7 + math.sin(a) * 2
-        reach = max(4.0, shape.half_width(rest_y) - 5)
-        rest_x = cx + reach * (0.2 + 0.4 * (i % 3)) * math.cos(a)
-        prog = max(0.0, min(1.0, cup.pearls - i))
-        y = (in_top - 4) + (rest_y - (in_top - 4)) * _bounce(prog)
-        pearls.append((math.sin(a), rest_x, y))
-    for depth, x, y in sorted(pearls):
-        if art.pearl is not None:
-            p.setOpacity(0.8 + 0.2 * (depth + 1) / 2)
-            p.drawPixmap(QPointF(x - 5.5, y - 5.5), art.pearl)
-            p.setOpacity(1.0)
-        else:
-            shade = 0.75 + 0.25 * (depth + 1) / 2
-            p.setBrush(QColor(int(48 * shade), int(28 * shade), int(22 * shade)))
-            p.drawEllipse(QPointF(x, y), 4.2, 4.2)
-            p.setBrush(QColor(255, 255, 255, 70))
-            p.drawEllipse(QPointF(x - 1.3, y - 1.4), 1.2, 1.2)
     p.restore()
 
     # the straw goes in before the glass, so the glass sits over it
@@ -293,17 +224,6 @@ def draw_cup(p, cup, tea, t, art):
         p.drawRoundedRect(QRectF(cx - hw - 2, y - 2, 2 * hw + 4, 5), 2, 2)
         p.setOpacity(1.0)
 
-    # sugar sparkle for a couple of seconds after the boba goes in
-    if cup.sugar_t is not None and cup.sugar_t < 2.6:
-        fade = 1 - cup.sugar_t / 2.6
-        p.setPen(QPen(look.with_alpha(QColor("#FFFFFF"), 0.9 * fade), 1.2))
-        for k in range(8):
-            phase = (t * 1.7 + k * 0.37) % 1.0
-            x = cx - 22 + (k * 37) % 44
-            y = shape.rim_y - 18 + phase * 34
-            s = 2.5 * (1 - abs(phase - 0.5) * 2)
-            p.drawLine(QPointF(x - s, y), QPointF(x + s, y))
-            p.drawLine(QPointF(x, y - s), QPointF(x, y + s))
     return cx
 
 

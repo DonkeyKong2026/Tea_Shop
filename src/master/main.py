@@ -1,4 +1,4 @@
-"""Master controller for the Tea Shop boba machine.
+"""Master controller for the Tea Shop machine.
 
 Run on the Pi:       python3 main.py
 Run anywhere (demo): python3 main.py --sim     (press P to walk up / walk away)
@@ -15,24 +15,19 @@ from typing import Callable
 
 from control.drink_sequence import DrinkSequence, build_default_steps
 from control.presence_tracker import PresenceTracker
-from control.temperature_monitor import TemperatureMonitor
-from control.threads import PresenceThread, SequenceThread, TemperatureThread
+from control.threads import PresenceThread, SequenceThread
 from gui.menu import MENU
 from hardware.placeholders import PlaceholderMover
 
 DRINKS = MENU          # the teas (name, kanji, colours, one-liner) live in gui/menu.py
 
-# Commands to power the display on at start. The idle screen is now an attract
-# loop, so SCREEN_OFF_CMD is kept for later but not used.
-# Example (Raspberry Pi OS Bookworm): ["wlr-randr", "--output", "HDMI-A-1", "--off"]
+# Command to power the display on at start, or None.
+# Example (Raspberry Pi OS Bookworm): ["wlr-randr", "--output", "HDMI-A-1", "--on"]
 SCREEN_ON_CMD = None
-SCREEN_OFF_CMD = None
 SIM_SCALE = 2          # --sim shows the 480x320 screen at x2
 
-# How long the placeholder parts "run" (seconds)
+# How long the placeholder pour "runs" (seconds)
 POUR_SECONDS = 3.0
-BOBA_SECONDS = 2.0
-ARM_SECONDS = 3.0
 
 
 def run_all(actions):
@@ -46,76 +41,54 @@ def run_all(actions):
 
 
 def install_signal_handlers(quit_app):
-    """Ctrl+C and `kill`/systemctl stop go through the normal shutdown (heater off etc.)."""
+    """Ctrl+C and `kill`/systemctl stop go through the normal shutdown (motors off etc.)."""
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *args: quit_app())
 
 
 @dataclass
 class Machine:
-    heater: object
-    light: object
-    sensors: list
     presence: object
     turntable: object
     pour: object
-    boba: object
-    shaker: object
-    arm: object
     safe_stop: Callable[[], None]
     cleanup: Callable[[], None]
 
 
 def build_sim(sink, delay_s=None):
-    from hardware.sim import SimLight, SimMover, SimPresence, SimRotator, SimSwitch, SimTemperatureSensor
+    from hardware.sim import SimMover, SimPresence, SimRotator
 
     turn_s = 0.3 if delay_s is None else delay_s
     move_s = 0.8 if delay_s is None else delay_s
-    heater = SimSwitch()
-    light = SimLight()
     turntable = SimRotator(turn_s)
 
     def safe_stop():
-        run_all([heater.off, turntable.release])
+        run_all([turntable.release])
 
-    def cleanup():
-        run_all([safe_stop, light.off])
-
-    return Machine(heater, light, [SimTemperatureSensor(heater)], SimPresence(), turntable,
-                   SimMover(move_s), SimMover(move_s), SimMover(move_s), SimMover(move_s),
-                   safe_stop, cleanup)
+    return Machine(SimPresence(), turntable, SimMover(move_s), safe_stop, safe_stop)
 
 
 def build_real(sink):
     from hardware import gpio_devices
     from hardware.i2c_bus import I2cBus
     from hardware.mcp23017 import Mcp23017
-    from hardware.temperature_sensor import Mcp9808Sensor
-    from pins import MCP_ARM, MCP_BOBA, MCP_POUR
+    from pins import MCP_POUR
 
     gpio_devices.setup()
     bus = I2cBus()
     mcp = Mcp23017(bus)
-    heater = gpio_devices.Heater()
-    light = gpio_devices.RgbLight()
     stepper = gpio_devices.Stepper()
 
     def safe_stop():
-        run_all([heater.off, mcp.all_off, stepper.release])
+        run_all([mcp.all_off, stepper.release])
 
     def cleanup():
-        run_all([safe_stop, light.off, gpio_devices.cleanup])
+        run_all([safe_stop, gpio_devices.cleanup])
 
     return Machine(
-        heater=heater,
-        light=light,
-        sensors=[Mcp9808Sensor(bus)],   # add a second Mcp9808Sensor(bus, 0x19) here if needed
         presence=gpio_devices.DistanceSensor(),
         turntable=stepper,
         pour=PlaceholderMover("pour", POUR_SECONDS, mcp.output(MCP_POUR)),
-        boba=PlaceholderMover("boba", BOBA_SECONDS, mcp.output(MCP_BOBA)),
-        shaker=gpio_devices.Shaker(),
-        arm=PlaceholderMover("arm", ARM_SECONDS, mcp.output(MCP_ARM)),
         safe_stop=safe_stop,
         cleanup=cleanup,
     )
@@ -154,13 +127,10 @@ def build_app(sim):
     bridge = QtBridge()
     machine = build_sim(bridge) if sim else build_real(bridge)
 
-    steps = build_default_steps(machine.turntable, machine.pour, machine.boba,
-                                machine.shaker, machine.arm, bridge)
+    steps = build_default_steps(machine.turntable, machine.pour, bridge)
     sequence_thread = SequenceThread(DrinkSequence(steps, bridge), bridge, machine.safe_stop)
-    monitor = TemperatureMonitor(machine.heater, machine.light)
     threads = [
         sequence_thread,
-        TemperatureThread(machine.sensors, monitor, bridge, machine.heater),
         PresenceThread(machine.presence, PresenceTracker(), bridge,
                        is_busy=lambda: sequence_thread.busy),
     ]
@@ -171,8 +141,7 @@ def build_app(sim):
             machine.presence.close = not machine.presence.close
         keys[Qt.Key_P] = toggle_presence
 
-    window = BobaWindow(bridge, sequence_thread.submit, DRINKS,
-                        SCREEN_ON_CMD, SCREEN_OFF_CMD, keys)
+    window = BobaWindow(bridge, sequence_thread.submit, DRINKS, SCREEN_ON_CMD, keys)
     for thread in threads:
         thread.start()
     return App(app, window, machine, threads, heartbeat)

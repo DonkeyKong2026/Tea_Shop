@@ -39,32 +39,6 @@ class PresenceThread(_LoopThread):
                 return
 
 
-class TemperatureThread(_LoopThread):
-    """Every period: read the sensor(s), let the monitor set heater + light, publish."""
-
-    def __init__(self, sensors, monitor, sink, heater, period_s=1.0):
-        super().__init__()
-        self.sensors = sensors
-        self.monitor = monitor
-        self.sink = sink
-        self.heater = heater
-        self.period_s = period_s
-
-    def run(self):
-        while not self._stop_event.is_set():
-            try:
-                temps = [sensor.read_f() for sensor in self.sensors]
-                reading = self.monitor.update(sum(temps) / len(temps), time.monotonic())
-                self.sink.temperature_changed(reading)
-            except Exception:
-                # Any failure here means the heater is no longer controlled: switch it off.
-                self.heater.off()
-                self.sink.error("Temperature control failed - please call staff")
-                return
-            if self._wait(self.period_s):
-                return
-
-
 class SequenceThread(_LoopThread):
     """Makes one drink at a time. The GUI calls submit(); everything else runs here."""
 

@@ -13,14 +13,13 @@ DRINK = Drink(0, "Drink 1")
 
 def default_steps(sink, mover_delay=0.0):
     rotator = SimRotator(delay_s=0)
-    steps = build_default_steps(rotator, SimMover(mover_delay), SimMover(0), SimMover(0), SimMover(0), sink)
+    steps = build_default_steps(rotator, SimMover(mover_delay), sink)
     return steps, rotator
 
 
 def test_default_steps_order():
     steps, _ = default_steps(RecordingSink())
-    assert [s.name for s in steps] == ["Turning", "Pouring tea", "Turning", "Adding boba and sugar",
-                                       "Turning", "Stirring", "Turning", "Serving"]
+    assert [s.name for s in steps] == ["Turning", "Pouring tea", "Turning", "Turning", "Turning", "Serving"]
 
 
 def test_every_step_returns_true():
@@ -35,7 +34,7 @@ def test_sequence_runs_four_quarter_turns_and_reports_ready():
     assert DrinkSequence(steps, sink).run(DRINK) is True
     assert rotator.turns == 4
     assert sink.events[-1] == ("drink_ready", ())
-    assert [n for n, _ in sink.events].count("step_started") == 8
+    assert [n for n, _ in sink.events].count("step_started") == 6
 
 
 class FalseStep:
@@ -75,7 +74,7 @@ def test_placeholder_switches_output():
 
 
 def test_placeholder_without_output():
-    assert PlaceholderMover("arm", 0).move() is True
+    assert PlaceholderMover("pour", 0).move() is True
 
 
 def test_submit_rejects_second_order_while_busy():

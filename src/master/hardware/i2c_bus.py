@@ -1,7 +1,6 @@
-"""One shared I2C bus for the MCP9808 and the MCP23017.
+"""One shared I2C bus for the MCP23017 pin extender.
 
-The temperature thread and the drink thread both use the bus, so every access
-holds a lock so their messages never get mixed up.
+Every access holds a lock so messages from different threads never get mixed up.
 """
 import threading
 
@@ -13,10 +12,6 @@ class I2cBus:
             bus = smbus2.SMBus(1)
         self.bus = bus
         self.lock = threading.Lock()
-
-    def read_word(self, addr, reg):
-        with self.lock:
-            return self.bus.read_word_data(addr, reg)
 
     def write_byte(self, addr, reg, value):
         with self.lock:

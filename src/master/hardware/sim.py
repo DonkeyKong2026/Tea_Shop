@@ -2,40 +2,6 @@
 import time
 
 
-class SimSwitch:
-    def __init__(self):
-        self.is_on = False
-
-    def on(self):
-        self.is_on = True
-
-    def off(self):
-        self.is_on = False
-
-
-class SimLight:
-    def __init__(self):
-        self.band = None
-
-    def show(self, band):
-        self.band = band
-
-    def off(self):
-        self.band = None
-
-
-class SimTemperatureSensor:
-    """Warms 0.5 F per reading while the heater is on, cools 0.1 F when off."""
-
-    def __init__(self, heater, start_f=60.0):
-        self.heater = heater
-        self.temp_f = start_f
-
-    def read_f(self):
-        self.temp_f += 0.5 if self.heater.is_on else -0.1
-        return self.temp_f
-
-
 class SimPresence:
     def __init__(self, close=False):
         self.close = close
@@ -78,9 +44,6 @@ class RecordingSink:
     def presence_changed(self, awake):
         self.events.append(("presence_changed", (awake,)))
 
-    def temperature_changed(self, reading):
-        self.events.append(("temperature_changed", (reading,)))
-
     def step_started(self, name):
         self.events.append(("step_started", (name,)))
 
@@ -89,6 +52,3 @@ class RecordingSink:
 
     def drink_failed(self, message):
         self.events.append(("drink_failed", (message,)))
-
-    def error(self, message):
-        self.events.append(("error", (message,)))

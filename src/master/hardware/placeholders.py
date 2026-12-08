@@ -1,8 +1,8 @@
-"""Stand-ins for parts that aren't built yet (pour, boba dispenser, stir arm).
+"""Stand-in for parts that aren't built yet (the pour pump).
 
-Each one switches its extender pin on (if it has one), waits, switches it off,
-and returns True, so the whole sequence runs end to end today. Replace one with
-the real part's class later; nothing else needs to change.
+It switches its extender pin on (if it has one), waits, switches it off, and
+returns True, so the whole sequence runs end to end today. Replace it with the
+real part's class later; nothing else needs to change.
 """
 import time
 

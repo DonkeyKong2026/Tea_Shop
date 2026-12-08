@@ -8,8 +8,7 @@ import time
 
 import RPi.GPIO as GPIO
 
-from interfaces import Band
-from pins import HEATER, HEATER_ACTIVE_HIGH, RGB, SHAKER_SERVO, STEPPER_PINS, WAKE_ECHO, WAKE_TRIG
+from pins import STEPPER_PINS, WAKE_ECHO, WAKE_TRIG
 
 
 def setup():
@@ -19,50 +18,6 @@ def setup():
 
 def cleanup():
     GPIO.cleanup()
-
-
-class Heater:
-    """Heating pads through the driver board. Plain on/off."""
-
-    def __init__(self, pin=HEATER, active_high=HEATER_ACTIVE_HIGH):
-        self.pin = pin
-        self.on_level = GPIO.HIGH if active_high else GPIO.LOW
-        self.off_level = GPIO.LOW if active_high else GPIO.HIGH
-        GPIO.setup(pin, GPIO.OUT, initial=self.off_level)
-
-    def on(self):
-        GPIO.output(self.pin, self.on_level)
-
-    def off(self):
-        GPIO.output(self.pin, self.off_level)
-
-
-class RgbLight:
-    """4-prong RGB LED with software PWM, like src/temperature/rgb.py."""
-
-    COLORS = {
-        Band.RED: (255, 0, 0),
-        Band.YELLOW: (255, 255, 0),
-        Band.GREEN: (0, 255, 0),
-    }
-
-    def __init__(self, pins=RGB, freq=100):
-        self.pwm = []
-        for pin in pins:
-            GPIO.setup(pin, GPIO.OUT)
-            channel = GPIO.PWM(pin, freq)
-            channel.start(0)
-            self.pwm.append(channel)
-
-    def color(self, r, g, b):
-        for channel, value in zip(self.pwm, (r, g, b)):
-            channel.ChangeDutyCycle(value / 255 * 100)
-
-    def show(self, band):
-        self.color(*self.COLORS[band])
-
-    def off(self):
-        self.color(0, 0, 0)
 
 
 class Stepper:
@@ -98,25 +53,6 @@ class Stepper:
 
     def release(self):
         self._set_coils((0, 0, 0, 0))
-
-
-class Shaker:
-    """Sugar shaker servo, same motion as src/Shaker/Shaker_move.py."""
-
-    def __init__(self, pin=SHAKER_SERVO):
-        GPIO.setup(pin, GPIO.OUT)
-        self.pwm = GPIO.PWM(pin, 50)   # 50 Hz servo signal
-        self.pwm.start(0)
-
-    def move(self):
-        self.pwm.ChangeDutyCycle(7.5)    # centre
-        time.sleep(1)
-        self.pwm.ChangeDutyCycle(12.0)   # about 80 degrees clockwise
-        time.sleep(2)
-        self.pwm.ChangeDutyCycle(7.5)    # back to centre
-        time.sleep(1)
-        self.pwm.ChangeDutyCycle(0)      # stop sending pulses so it doesn't jitter
-        return True
 
 
 class DistanceSensor:

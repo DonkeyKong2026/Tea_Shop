@@ -14,36 +14,26 @@ from PySide6.QtWidgets import QWidget
 
 from gui import look
 from gui.cup import TOTAL_STEPS, CupAnimation, CupArt, draw_cup
-from gui.effects import Fireflies, Fireworks, draw_steam
+from gui.effects import Fireflies, Fireworks
 from gui.lanterns import LanternRow, idle_glow, idle_lit, lantern_at, select_kick
 from gui.screens import Screen
 
-IDLE_FPS = 8          # idle, heating and error screens (protects the wake sensor timing)
+IDLE_FPS = 8          # idle and error screens (protects the wake sensor timing)
 ACTIVE_FPS = 12       # menu, making, ready (the SPI screen can't show more)
 
 COUNTER_TOP = 214     # things stand on the counter at this height
 BREW_RECT = QRectF(338, 244, 126, 52)
 RESET_RECT = QRectF(180, 204, 120, 46)
-BRAZIER_X = 236       # centred, so the steam rises in the gap between lanterns 2 and 3
 
-# Art placement (image pixels -> screen). See gui/assets/spritecook-assets.json.
+# Art placement (image pixels -> screen).
 BACKDROP_SCALE = 0.53                         # 960x540 -> 509x286, sides cropped, stalls above the counter
 COUNTER_BOX = (21, 114, 917, 233)             # visible stall front in counter.png
 COUNTER_ART_TOP = 204                         # its plank top lands here
-BRAZIER_SIZE = (60, 94)                       # brazier sheet frame (89x140) on screen
-BRAZIER_STILL_BOX = (39, 2, 108, 169)
-BRAZIER_SPOUT = (55, 29)                      # spout tip inside the sprite, screen pixels
 CAT_SIZE = (55.5, 45)                         # cat sheet frame (111x90) on screen
 CAT_STILL_BOX = (13, 16, 84, 70)
 CAT_X = 472 - 55.5                            # asleep at the right end of the counter
-COLD_F, READY_F = 50.0, 90.0
 FIREWORK_TIMES = [0.0, 0.7, 1.5, 2.3, 3.1, 3.9]
 FIREWORK_SPOTS = [(240, 72), (120, 88), (360, 80), (240, 96), (120, 64), (360, 100)]   # gaps between lanterns
-
-
-def heat_progress(temp_f, cold=COLD_F, ready=READY_F):
-    """How far the tea is from cold to ready, 0..1."""
-    return max(0.0, min(1.0, (temp_f - cold) / (ready - cold)))
 
 
 def fps_for(screen):
@@ -63,12 +53,11 @@ class NightMarketScene(QWidget):
         self.selected = None
         self.select_time = None
         self.chosen = 0
-        self.reading = None
         self.error_text = ""
         self.cup = CupAnimation()
         self.cup_art = CupArt()
-        self.brazier_sheet = self.cat_sheet = None
-        self.brazier_still = self.cat_still = None
+        self.cat_sheet = None
+        self.cat_still = None
         self.lanterns = LanternRow(menu)
         self.fireflies = Fireflies()
         self.fireworks = Fireworks()
@@ -185,7 +174,7 @@ class NightMarketScene(QWidget):
         kicks = [select_kick(t - self.select_time) if i == self.selected and self.select_time is not None
                  else 0.0 for i in range(len(self.menu))]
         draw = {
-            Screen.SLEEP: self._paint_idle, Screen.MENU: self._paint_menu, Screen.WAIT: self._paint_wait,
+            Screen.SLEEP: self._paint_idle, Screen.MENU: self._paint_menu,
             Screen.MAKING: self._paint_making, Screen.READY: self._paint_ready, Screen.ERROR: self._paint_error,
         }[self.screen]
         draw(p, t, kicks)
@@ -197,10 +186,7 @@ class NightMarketScene(QWidget):
         self.lanterns.prepare(s)
         self.fireflies.prepare(s)
         self.cup_art.prepare(s)
-        self.brazier_sheet = look.Sheet("brazier", *BRAZIER_SIZE, s)
         self.cat_sheet = look.Sheet("cat", *CAT_SIZE, s)
-        still = look.load_asset("brazier.png")
-        self.brazier_still = look.scaled(still, *BRAZIER_SIZE, s, BRAZIER_STILL_BOX) if still is not None else None
         cat = look.load_asset("cat.png")
         self.cat_still = look.scaled(cat, CAT_SIZE[0], CAT_SIZE[1] - 4, s, CAT_STILL_BOX) if cat is not None else None
         self.cache_scale = s
@@ -238,26 +224,10 @@ class NightMarketScene(QWidget):
             self._tea_card(p, self.menu[self.selected], centred=False, alpha=1.0)
             self._button(p, BREW_RECT, "BREW  作る")
 
-    def _paint_wait(self, p, t, kicks):
-        self.lanterns.draw(p, t, kicks, show_labels=False)
-        temp = self.reading.temp_f if self.reading is not None else COLD_F
-        progress = heat_progress(temp)
-        self._draw_cat(p, t)
-        self._draw_brazier(p, t, progress)
-        self._text(p, QRectF(0, 230, 480, 28), "Warming the tea", look.font("serif", 20, True), look.PAPER)
-        self._text(p, QRectF(0, 258, 480, 18), "お茶を温めています", look.font("sans", 12), look.GOLD)
-        if self.reading is None:
-            status = "Checking the temperature…"
-        elif self.reading.minutes_left is None:
-            status = f"Almost ready…   {self.reading.temp_f:.1f} °F"
-        else:
-            status = f"Ready in about {self.reading.minutes_left} min   {self.reading.temp_f:.1f} °F"
-        self._text(p, QRectF(0, 282, 480, 22), status, look.font("sans", 14), look.with_alpha(look.PAPER, 0.85))
-
     def _paint_making(self, p, t, kicks):
         tea = self.menu[self.chosen]
         self.lanterns.draw(p, t, kicks, show_labels=False)
-        draw_cup(p, self.cup, tea, t, self.cup_art)
+        draw_cup(p, self.cup, tea, self.cup_art)
         label = self.cup.label or "Starting your drink / はじめます"
         self._text(p, QRectF(0, 230, 480, 24), label, look.font("sans", 16, True), look.PAPER)
         self._dots(p, 268, self.cup.steps_done, QColor(tea.glow))
@@ -268,7 +238,7 @@ class NightMarketScene(QWidget):
         tea = self.menu[self.chosen]
         self.lanterns.draw(p, t, kicks, show_labels=False)
         self.fireworks.draw(p)          # over the market, in front of the lanterns
-        draw_cup(p, self.cup, tea, t, self.cup_art)
+        draw_cup(p, self.cup, tea, self.cup_art)
         self._text(p, QRectF(0, 230, 480, 30), "Your drink is ready!", look.font("serif", 22, True), look.PAPER)
         self._text(p, QRectF(0, 260, 480, 22), "お待たせしました", look.font("serif", 16, True), look.GOLD)
         self._text(p, QRectF(0, 286, 480, 18), f"Please take your {tea.name}",
@@ -361,64 +331,6 @@ class NightMarketScene(QWidget):
                 p.setPen(QPen(look.with_alpha(look.PAPER, 0.5), 1.2))
                 p.setBrush(Qt.NoBrush)
                 p.drawEllipse(c, 4, 4)
-
-    def _draw_brazier(self, p, t, progress):
-        bx = BRAZIER_X
-        pulse = 0.5 + 0.5 * math.sin(t * 2.6) * math.sin(t * 1.3 + 1)
-        # progress arc
-        ring = QRectF(bx - 52, 168 - 52, 104, 104)
-        p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(look.with_alpha(look.PAPER, 0.15), 2))
-        p.drawEllipse(ring)
-        p.setPen(QPen(look.GOLD, 3, Qt.SolidLine, Qt.RoundCap))
-        p.drawArc(ring, 90 * 16, -int(progress * 360 * 16))
-        sprite = self._sprite(self.brazier_sheet, self.brazier_still, t)
-        if sprite is not None:
-            left, top = bx - BRAZIER_SIZE[0] / 2, COUNTER_TOP + 2 - BRAZIER_SIZE[1]
-            p.drawPixmap(QPointF(left, top), sprite)
-            draw_steam(p, left + BRAZIER_SPOUT[0], top + BRAZIER_SPOUT[1], t, progress)
-            return
-        # code-drawn brazier body
-        p.setPen(Qt.NoPen)
-        body = QPolygonF([QPointF(bx - 34, 188), QPointF(bx + 34, 188), QPointF(bx + 27, 216), QPointF(bx - 27, 216)])
-        grad = QLinearGradient(bx - 34, 0, bx + 34, 0)
-        grad.setColorAt(0, QColor("#1E1A1A"))
-        grad.setColorAt(0.4, QColor("#3A3030"))
-        grad.setColorAt(1, QColor("#181414"))
-        p.setBrush(grad)
-        p.drawPolygon(body)
-        p.setBrush(QColor("#4A3C38"))
-        p.drawRoundedRect(QRectF(bx - 37, 184, 74, 6), 2, 2)
-        ember = QColor.fromRgbF(0.55 + 0.45 * pulse, 0.22 + 0.33 * pulse, 0.06 + 0.1 * pulse)
-        p.setBrush(look.with_alpha(QColor("#FF9A40"), 0.25 + 0.3 * pulse))
-        p.drawEllipse(QPointF(bx, 201), 30, 12)
-        p.setBrush(ember)
-        p.drawRoundedRect(QRectF(bx - 19, 196, 38, 10), 3, 3)
-        for k, dx in enumerate((-22, -12, -2, 8, 18)):
-            glow = 0.5 + 0.5 * math.sin(t * 3.1 + k * 1.9)
-            p.setBrush(QColor.fromRgbF(0.9, 0.35 + 0.35 * glow, 0.1, 0.9))
-            p.drawEllipse(QPointF(bx + dx + 2, 184), 3.2, 2.2)
-        # kettle
-        p.setPen(QPen(QColor("#141418"), 2.6))
-        p.setBrush(Qt.NoBrush)
-        p.drawArc(QRectF(bx - 20, 130, 40, 34), 20 * 16, 140 * 16)
-        p.setPen(Qt.NoPen)
-        spout = QPolygonF([QPointF(bx + 22, 176), QPointF(bx + 25, 163), QPointF(bx + 41, 147),
-                           QPointF(bx + 45, 150), QPointF(bx + 31, 178)])
-        p.setBrush(QColor("#2E2E35"))
-        p.drawPolygon(spout)
-        kg = QLinearGradient(bx - 28, 150, bx + 20, 184)
-        kg.setColorAt(0, QColor("#62626C"))
-        kg.setColorAt(0.5, QColor("#34343C"))
-        kg.setColorAt(1, QColor("#1C1C22"))
-        p.setBrush(kg)
-        p.drawEllipse(QRectF(bx - 28, 149, 56, 36))
-        p.setBrush(QColor("#2A2A30"))
-        p.drawEllipse(QRectF(bx - 14, 145, 28, 8))
-        p.drawEllipse(QPointF(bx, 143), 3, 3)
-        p.setBrush(QColor(255, 255, 255, 40))
-        p.drawEllipse(QRectF(bx - 20, 155, 14, 8))
-        draw_steam(p, bx + 44, 145, t, progress)
 
     # ---- the cached backdrop -----------------------------------------------------
     def _build_backdrop(self, s):
