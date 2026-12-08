@@ -1,4 +1,4 @@
-# Master controller (`src/master/`)
+# Tea Shop controller (`src/tea_shop/`)
 
 One program that runs the whole machine from the touchscreen.
 
@@ -20,7 +20,7 @@ sensor and no taps, the screen goes back to Sleep (never during a drink).
 ## Run it
 
 ```bash
-cd src/master
+cd src/tea_shop
 python3 pins.py          # once, after wiring: pin table + I2C check
 python3 arm_test.py      # once: test and calibrate the arm on its own
 python3 main.py          # on the Pi

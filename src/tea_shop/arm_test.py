@@ -1,6 +1,6 @@
 """Run one delivery with the arm on its own, to test and calibrate it.
 
-Run from src/master on the Pi, with the arm in its START pose:  python3 arm_test.py
+Run from src/tea_shop on the Pi, with the arm in its START pose:  python3 arm_test.py
 The pickup and stand positions and timings come from settings.py.
 """
 import RPi.GPIO as GPIO

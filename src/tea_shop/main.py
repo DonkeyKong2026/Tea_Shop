@@ -1,4 +1,4 @@
-"""Master controller for the Tea Shop machine.
+"""Controller for the Tea Shop machine.
 
 Run on the Pi:       python3 main.py
 Run anywhere (demo): python3 main.py --sim     (P: walk up / walk away, T: tap a card)
@@ -190,7 +190,7 @@ def build_app(sim):
 def main(argv=None):
     """Parse the command line, build everything, and run until the window closes."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    parser = argparse.ArgumentParser(description="Tea Shop master controller")
+    parser = argparse.ArgumentParser(description="Tea Shop machine controller")
     parser.add_argument("--sim", action="store_true", help="run with simulated hardware")
     args = parser.parse_args(argv)
 

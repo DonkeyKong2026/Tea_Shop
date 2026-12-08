@@ -1,4 +1,4 @@
-"""Tea maker touchscreen (PySide6), driven by the master controller.
+"""Tea maker touchscreen (PySide6), driven by the machine controller.
 
 Flow: sleep -> welcome (Continue) -> menu (pick a tea, ORDER) -> pay (tap a card)
 -> making -> ready -> welcome for the next customer.

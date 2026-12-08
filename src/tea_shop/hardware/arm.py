@@ -24,7 +24,7 @@ The pickup and stand positions, move times and pins are passed in (main.py
 takes them from settings.py and pins.py). The arm's own shape (link lengths,
 gearing, joint limits) is fixed here.
 
-Test the arm on its own from src/master:  python3 arm_test.py
+Test the arm on its own from src/tea_shop:  python3 arm_test.py
 """
 import math
 import time

@@ -8,7 +8,7 @@ Our project journal is published with GitHub Pages at <https://donkeykong2026.gi
 
 ```
 index.html              Project journal website (served by GitHub Pages; keep it at the root)
-src/master/             The program that runs the machine (see src/master/README.md)
+src/tea_shop/           The program that runs the machine (see src/tea_shop/README.md)
 docs/cad/               CAD drawings (PDF)
 assets/images/          Images used by the website
 ```
@@ -38,7 +38,7 @@ ECHO outputs 5 V. Without the divider it can damage the Pi's 3.3 V GPIO pins.
 
 ## Pin connections
 
-Pi pins are BCM GPIO numbers. "Header" is the physical pin on the 40-pin header. Taken from `src/master/pins.py`. Run `python3 pins.py` in `src/master/` to print the table and check for pins used twice.
+Pi pins are BCM GPIO numbers. "Header" is the physical pin on the 40-pin header. Taken from `src/tea_shop/pins.py`. Run `python3 pins.py` in `src/tea_shop/` to print the table and check for pins used twice.
 
 ### Raspberry Pi GPIO
 
@@ -99,10 +99,10 @@ Pi pins are BCM GPIO numbers. "Header" is the physical pin on the 40-pin header.
 ## Running code on the Pi
 Run scripts from their own folder so local imports resolve:
 ```bash
-cd src/master
+cd src/tea_shop
 python3 main.py
 ```
-Dependencies: `RPi.GPIO`, `smbus2` and `PySide6` (see `src/master/README.md`).
+Dependencies: `RPi.GPIO`, `smbus2` and `PySide6` (see `src/tea_shop/README.md`).
 
 ## Website images
 When you add an image to the website, put it in `assets/images/` and reference it as `src="assets/images/<name>"`. GitHub Pages is case-sensitive, so the filename must match exactly.
@@ -111,4 +111,4 @@ When you add an image to the website, put it in `assets/images/` and reference i
 
 **Week 1:** Music code for the speaker system (since removed).
 
-**Week 2:** Turntable, heater, RGB LED and claw scripts. The turntable code now lives in `src/master/`, the claw was replaced by the arm code in `src/master/hardware/arm.py` (test it with `src/master/arm_test.py`), and the heater and LED were removed.
+**Week 2:** Turntable, heater, RGB LED and claw scripts. The turntable code now lives in `src/tea_shop/`, the claw was replaced by the arm code in `src/tea_shop/hardware/arm.py` (test it with `src/tea_shop/arm_test.py`), and the heater and LED were removed.
