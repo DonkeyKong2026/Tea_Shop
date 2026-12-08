@@ -220,7 +220,7 @@ class NightMarketScene(QWidget):
         self.fireflies.draw(p, t)
         self.lanterns.draw(p, t, kicks, show_labels=True)
         breathe = 0.5 + 0.5 * math.sin(2 * math.pi * t / 4.0)
-        self._caption(p, "Come closer to pick your tea", "どうぞ、お近くへ", 0.45 + 0.55 * breathe)
+        self._caption(p, "Come closer to pick your drink", "どうぞ、お近くへ", 0.45 + 0.55 * breathe)
         lit = idle_lit(t, len(self.menu))
         self._tea_card(p, self.menu[lit], centred=True, alpha=self.lanterns.glow[lit])
 
@@ -229,7 +229,7 @@ class NightMarketScene(QWidget):
         self.fireflies.draw(p, t, 0.8)
         self.lanterns.draw(p, t, kicks, show_labels=True)
         self._text(p, QRectF(0, 206, 480, 30), "Welcome!  いらっしゃいませ", look.font("serif", 22, True), look.PAPER)
-        self._text(p, QRectF(0, 238, 480, 18), "Fresh milk tea, made while you watch",
+        self._text(p, QRectF(0, 238, 480, 18), "Fresh drinks, made while you watch",
                    look.font("sans", 12), look.GOLD)
         self._button(p, CONTINUE_RECT, "Continue")
 
@@ -245,10 +245,10 @@ class NightMarketScene(QWidget):
         self._draw_cat(p, t)
         self.fireflies.draw(p, t, 0.6)
         self.lanterns.draw(p, t, kicks, show_labels=True)
-        self._caption(p, "Tap a lantern to choose your tea", "お好きな提灯をどうぞ", 1.0)
+        self._caption(p, "Tap a lantern to choose your drink", "お好きな提灯をどうぞ", 1.0)
         if self.selected is None:
-            self._text(p, QRectF(0, 234, 480, 34), "ボバ茶屋", look.font("serif", 26, True), look.PAPER)
-            self._text(p, QRectF(0, 272, 480, 18), "BOBA TEA HOUSE  ·  お好みをどうぞ",
+            self._text(p, QRectF(0, 234, 480, 34), "茶屋", look.font("serif", 26, True), look.PAPER)
+            self._text(p, QRectF(0, 272, 480, 18), "TEA HOUSE  ·  お好みをどうぞ",
                        look.font("sans", 12), look.GOLD)
         else:
             self._tea_card(p, self.menu[self.selected], centred=False, alpha=1.0)

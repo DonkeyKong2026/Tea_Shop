@@ -45,7 +45,7 @@ def default_steps(sink, mover_delay=0.0, card=None):
 
 def test_default_steps_order():
     steps, _ = default_steps(RecordingSink())
-    assert [s.name for s in steps] == ["Payment", "Dispensing cup", "Turning", "Pouring tea",
+    assert [s.name for s in steps] == ["Payment", "Dispensing cup", "Turning", "Pouring drink",
                                        "Adding milk", "Moving cup to stand", "Serving"]
 
 

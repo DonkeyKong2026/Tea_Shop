@@ -44,7 +44,7 @@ class RotateStep:
 class PourStep:
     """Runs the pump for the chosen drink: drink 1 -> pump 1, and so on."""
 
-    name = "Pouring tea"
+    name = "Pouring drink"
 
     def __init__(self, pumps):
         self.pumps = pumps

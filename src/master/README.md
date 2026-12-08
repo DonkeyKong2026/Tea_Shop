@@ -42,7 +42,7 @@ on a Pi 5 also `pip install rpi-lgpio`. Enable I2C with `sudo raspi-config`.
 | Cup screw turn for one cup | `main.py`: `SCREW_STEPS`, `SCREW_STEP_DELAY_S` | 400 steps, 2 ms |
 | Drink and milk amounts | `main.py`: `PUMP_SECONDS`, `MILK_SECONDS` | 3 s, 2 s |
 | Pickup (turntable) and stand positions | `hardware/arm.py`: `PICKUP`, `STAND` | (300, -50, 50), (300, 50, 50) mm |
-| Drink names and order (drink 1 = pump 1) | `gui/menu.py` | Matcha, Hojicha, Brown sugar |
+| Drink names and order (drink 1 = pump 1) | `gui/menu.py` | Vietnamese Coffee, Pandan Milk Tea, Red Bean Milk Tea |
 | Separate card-tap sensor | `pins.py`: `CARD_SENSOR_PINS = (4, 19)` | `None`: one sensor does both |
 
 The arm counts steps from its START pose and has no limit switches: put it in

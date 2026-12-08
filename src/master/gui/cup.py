@@ -21,7 +21,7 @@ TARGETS = [
     (1.0, FILL, 0.0),        # 3 adding milk
     (1.0, FILL, 1.0),        # 4 finished: lid and straw
 ]
-STEP_STAGE = {"Dispensing cup": 1, "Pouring tea": 2, "Adding milk": 3}
+STEP_STAGE = {"Dispensing cup": 1, "Pouring drink": 2, "Adding milk": 3}
 NOT_COUNTED = {"Payment", "Serving"}
 
 # seconds for each animation
@@ -30,7 +30,7 @@ SLIDE_S, POUR_S, LID_S = 0.9, 2.5, 1.2
 JAPANESE = {
     "Dispensing cup": "カップを用意しています",
     "Turning": "回しています",
-    "Pouring tea": "注いでいます",
+    "Pouring drink": "注いでいます",
     "Adding milk": "ミルクを加えています",
     "Moving cup to stand": "カップを運んでいます",
     "Serving": "お待たせしました",

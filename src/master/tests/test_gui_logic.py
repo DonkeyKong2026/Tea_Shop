@@ -4,7 +4,7 @@ from gui.lanterns import IDLE_PERIOD, column_centre, idle_glow, idle_lit, label_
 from gui.menu import MENU
 from gui.screens import TOUCH_AWAKE_S, awake_or_touched
 
-STEPS = ["Payment", "Dispensing cup", "Turning", "Pouring tea", "Adding milk",
+STEPS = ["Payment", "Dispensing cup", "Turning", "Pouring drink", "Adding milk",
          "Moving cup to stand", "Serving"]
 
 
@@ -43,7 +43,7 @@ def test_cup_targets_per_step():
     assert cup.targets() == (1.0, 0.0, 0.0)                   # cup slides in
     cup.on_step("Turning")
     assert cup.targets()[1] == 0.0
-    cup.on_step("Pouring tea")
+    cup.on_step("Pouring drink")
     assert cup.targets()[1] == TEA_FILL
     cup.on_step("Adding milk")
     assert cup.targets()[1] == FILL
@@ -53,8 +53,8 @@ def test_step_labels_are_bilingual():
     cup = CupAnimation()
     cup.on_step("Dispensing cup")
     assert cup.label == "Dispensing cup / カップを用意しています"
-    cup.on_step("Pouring tea")
-    assert cup.label == "Pouring tea / 注いでいます"
+    cup.on_step("Pouring drink")
+    assert cup.label == "Pouring drink / 注いでいます"
 
 
 def test_idle_cycle_lights_one_lantern_at_a_time():
