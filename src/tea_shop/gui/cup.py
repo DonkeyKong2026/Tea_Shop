@@ -12,18 +12,16 @@ from PySide6.QtGui import QColor, QLinearGradient, QPainterPath, QPen, QPolygonF
 from gui import look
 from interfaces import StepKind
 
-TEA_FILL = 0.5
 FILL = 0.75
 
 # stage -> (slide, fill, lid)
 TARGETS = [
     (0.0, 0.0, 0.0),         # 0 nothing yet
     (1.0, 0.0, 0.0),         # 1 cup drops in and slides to centre
-    (1.0, TEA_FILL, 0.0),    # 2 pouring the drink
-    (1.0, FILL, 0.0),        # 3 adding milk
-    (1.0, FILL, 1.0),        # 4 finished: lid and straw
+    (1.0, FILL, 0.0),        # 2 pouring the drink
+    (1.0, FILL, 1.0),        # 3 finished: lid and straw
 ]
-STEP_STAGE = {StepKind.DISPENSE_CUP: 1, StepKind.POUR: 2, StepKind.ADD_MILK: 3}
+STEP_STAGE = {StepKind.DISPENSE_CUP: 1, StepKind.POUR: 2}
 
 # seconds for each animation
 SLIDE_S, POUR_S, LID_S = 0.9, 2.5, 1.2

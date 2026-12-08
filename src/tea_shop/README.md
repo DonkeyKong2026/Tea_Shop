@@ -10,7 +10,7 @@ One program that runs the whole machine from its screen.
 | Welcome | "Welcome! いらっしゃいませ" | Continue is tapped | — |
 | Menu | Three silk lanterns, one per drink | A drink is tapped, then Order | The choice is stored as the drink number (0-2) |
 | Pay | "Tap your card on the sensor" | Three readings in a row under 5 cm on the range finder | Cancel, or 60 s without a tap, goes back to the menu |
-| Making | Cup animation and step caption | Each step finishes | Cup screw → quarter turn → pump 1-3 for the chosen drink → milk pump → arm carries the cup to the stand |
+| Making | Cup animation and step caption | Each step finishes | Cup screw → quarter turn → pump 1-3 for the chosen drink → arm carries the cup to the stand |
 | Ready | "Your drink is ready!" for 5 s | — | Back to Welcome for the next customer, or Sleep if nobody is there |
 
 If any step fails, every pump switches off, the turntable motor is released,
@@ -24,7 +24,7 @@ cd src/tea_shop
 python3 pins.py          # once, after wiring: pin table + MCP9808 I2C check
 python3 arm_test.py      # once: test and calibrate the arm on its own
 python3 main.py          # on the Pi
-python3 main.py --sim    # anywhere: P walks up / away, T taps a card
+python3 main.py --sim    # anywhere: P walks up / away, T taps a card, H warms / cools the room
 python3 -m pytest -q     # tests, no Pi needed
 ```
 
@@ -45,7 +45,8 @@ Every value to tune is in `settings.py`; every pin is in `pins.py`.
 | Cup screw turn for one cup | `SCREW_STEPS`, `SCREW_STEP_DELAY_S` | 400 full steps, 5 ms |
 | Turntable quarter turn | `TURNTABLE_STEPS`, `TURNTABLE_STEP_DELAY_S` | 50 full steps, 10 ms |
 | Motor directions | `TURNTABLE_REVERSED`, `SCREW_REVERSED`, `ARM_REVERSED` | not reversed |
-| Drink and milk amounts | `PUMP_SECONDS`, `MILK_SECONDS` | 3 s, 2 s |
+| Drink amount | `PUMP_SECONDS` | 3 s |
+| Temperature LED threshold, check period | `ROOM_TEMPERATURE_C`, `TEMPERATURE_PERIOD_S` | 23 °C, 1 s |
 | Pickup (turntable) and stand positions | `ARM_PICKUP_MM`, `ARM_STAND_MM` | (300, -50, 50), (300, 50, 50) mm |
 | Arm move times | `ARM_MOVE_S`, `ARM_CARRY_S` | 4 s, 6 s |
 | Screen frame rates (active, waiting) | `PI_FPS`, `SIM_FPS` | (12, 8), (40, 30) |
@@ -72,8 +73,10 @@ is not on the 40-pin header (it is shown wirelessly), so its pins are free.
   - Arm shoulder: IN1-IN4 on **GPIO 7, 8, 14, 15**.
   - The arm's elbow has no motor: it is fixed at `ELBOW_DEG` in `hardware/arm.py`.
 - Arm claw servo (DS3225): **GPIO 12**.
-- Pumps 1-3 on **GPIO 17, 24, 25**, milk pump on **GPIO 9** (each through a MOSFET
-  or relay board, never straight from the Pi).
+- Pumps 1-3 on **GPIO 17, 24, 25** (each through a MOSFET or relay board, never
+  straight from the Pi).
+- Temperature LED on **GPIO 9** through a 330 Ω resistor: on while the MCP9808
+  reads above `ROOM_TEMPERATURE_C` (23 °C).
 - MCP9808 temperature sensor on I2C (**GPIO 2** SDA, **GPIO 3** SCL), A0-A2 to GND (address 0x18).
 - **GPIO 4** is free.
 - Turn SPI and the serial console off in `sudo raspi-config` so GPIO 7-11, 14 and 15
@@ -108,7 +111,7 @@ SHLD_IN4   arm          15    arm shoulder DRV8833 IN4
 PUMP_1     pumps        17    drink 1 pump enable
 PUMP_2     pumps        24    drink 2 pump enable
 PUMP_3     pumps        25    drink 3 pump enable
-MILK       pumps        9     milk pump enable
+TEMP_LED   temperature  9     LED: on above room temperature
 SPARE_4    spare        4     free
 ```
 
@@ -131,8 +134,8 @@ Drinks, their Vietnamese names and colours live in `gui/menu.py`.
 | `interfaces.py` | the shared types and small interfaces every part uses (`Drink`, `StepKind`, `StepEvent`, `RangeSensor`, `Mover`, `CardReader`, `Step`, ...) |
 | `pins.py` | every pin, in one place |
 | `settings.py` | every value to tune, in one place |
-| `hardware/` | one class per real part (turntable, cup screw, pumps, arm, range finder), plus simulated parts |
-| `control/` | wake/sleep rules, card-tap payment, the drink sequence, the two threads |
+| `hardware/` | one class per real part (turntable, cup screw, pumps, arm, range finder, MCP9808 temperature sensor), plus simulated parts |
+| `control/` | wake/sleep rules, card-tap payment, the drink sequence, the temperature LED, the three threads |
 | `gui/` | the screen and the bridge that passes thread updates to it |
 | `main.py` | builds the parts from `pins.py` and `settings.py` and connects everything |
 | `arm_test.py` | runs the arm on its own |
@@ -149,7 +152,8 @@ break another:
 `tests/test_architecture.py` checks these rules, so a change that breaks them
 fails the tests.
 
-Two background threads do the work. The **range thread** reads the range finder
+Three background threads do the work. The **temperature thread** reads the
+MCP9808 once a second and switches the temperature LED. The **range thread** reads the range finder
 every 60 ms and uses each reading twice: to wake the screen, and, while a
 payment is waiting, to count card taps. The **sequence thread** runs one drink
 at a time; every step must return `True` before the next one starts. The GUI
@@ -174,4 +178,4 @@ the kind, never to the text, and counts its progress dots from `total`. So:
 2. With the arm in its START pose, `python3 arm_test.py` and a cup at the pickup point: it should land on the stand.
 3. `python3 main.py`, stand within 50 cm → welcome screen.
 4. Continue, pick a drink, ORDER, hold a card about 3 cm from the sensor → the drink starts.
-5. Check each part in turn: a cup drops, the table turns 90°, the right pump runs, the milk pump runs, the arm moves the cup.
+5. Check each part in turn: a cup drops, the table turns 90°, the right pump runs, the arm moves the cup. Warm the MCP9808 with a finger: the LED lights above 23 °C.

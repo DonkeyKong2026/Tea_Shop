@@ -9,7 +9,7 @@ usable pins (GPIO 2-27) are taken except GPIO 4. GPIO 0 and 1 stay free for the
 HAT ID chip.
 
 While the Pi boots, GPIO 2-8 float high and GPIO 9-27 float low. So the pumps
-sit on pins that start low (no pump runs at boot), and each stepper coil's two
+and the LED sit on pins that start low (nothing switches on at boot), and each stepper coil's two
 inputs start at the same level (both low = off, both high = brake), so no coil
 is powered before the program starts.
 """
@@ -45,7 +45,7 @@ CARD_SENSOR_PINS = None
 ARM_SERVO = 12                    # header 32: claw servo signal (hardware PWM pin)
 
 PUMP_PINS = (17, 24, 25)          # header 11, 18, 22: drink pumps 1-3 (menu order)
-MILK_PIN = 9                      # header 21: milk pump
+TEMPERATURE_LED_PIN = 9           # header 21: LED, on while the MCP9808 reads above room temperature
 
 SPARE_PINS = (4,)                 # header 7
 
@@ -66,7 +66,7 @@ PINS = [
     *_driver_pins("BASE", "arm", "arm base (yaw)", ARM_BASE_PINS),
     *_driver_pins("SHLD", "arm", "arm shoulder", ARM_SHOULDER_PINS),
     *[Pin(f"PUMP_{i + 1}", "pumps", f"drink {i + 1} pump enable", pin) for i, pin in enumerate(PUMP_PINS)],
-    Pin("MILK", "pumps", "milk pump enable", MILK_PIN),
+    Pin("TEMP_LED", "temperature", "LED: on above room temperature", TEMPERATURE_LED_PIN),
     *[Pin(f"SPARE_{n}", "spare", "free", n) for n in SPARE_PINS],
 ]
 

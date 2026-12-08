@@ -1,6 +1,6 @@
 # Tea_Shop: Diddy Kong Instrumentation Co.
 
-Our final project for Scientific Instrumentation (PHYS-351). It's a Raspberry Pi milk tea machine. A customer walks up, picks one of three drinks on the screen, and pays by tapping a card on the range finder. The machine then drops a cup with the screw dispenser, turns it to the pumps on the turntable, pours the drink and milk, and the 2-axis arm carries the cup to the stand.
+Our final project for Scientific Instrumentation (PHYS-351). It's a Raspberry Pi milk tea machine. A customer walks up, picks one of three drinks on the screen, and pays by tapping a card on the range finder. The machine then drops a cup with the screw dispenser, turns it to the pumps on the turntable, pours the drink, and the 2-axis arm carries the cup to the stand.
 
 Our project journal is published with GitHub Pages at <https://donkeykong2026.github.io/Tea_Shop/>, served from `index.html`.
 
@@ -18,7 +18,7 @@ assets/images/          Images used by the website
 1. **Wake:** the HC-SR04 range finder sees someone within 50 cm, and the screen shows a welcome screen.
 2. **Order:** Continue opens the menu; the customer taps one of three drinks, then ORDER.
 3. **Pay:** the screen asks for a card. Holding a card within 5 cm of the same range finder for three readings counts as paying (Cancel, or 60 s without a tap, returns to the menu).
-4. **Make:** the cup screw drops a cup, the turntable turns a quarter turn to the pumps, the chosen drink's pump (1-3) runs, then the milk pump (4).
+4. **Make:** the cup screw drops a cup, the turntable turns a quarter turn to the pumps, the chosen drink's pump (1-3) runs.
 5. **Serve:** the arm picks the cup up from the turntable and sets it down on the stand.
 
 ## HC-SR04 wiring
@@ -55,7 +55,7 @@ Every part is wired straight to the Pi (there is no GPIO extender and no touchsc
 | 6 | 31 | HC-SR04 range finder ECHO (through the voltage divider) |
 | 7 | 26 | Arm shoulder DRV8833 IN1 |
 | 8 | 24 | Arm shoulder DRV8833 IN2 |
-| 9 | 21 | Milk pump enable |
+| 9 | 21 | Temperature LED (on above 23 °C), through a 330 Ω resistor to ground |
 | 10 | 19 | Arm base DRV8833 IN1 |
 | 11 | 23 | Arm base DRV8833 IN2 |
 | 12 | 32 | Arm claw servo (DS3225) signal |
@@ -75,7 +75,7 @@ Every part is wired straight to the Pi (there is no GPIO extender and no touchsc
 | 26 | 37 | Turntable DRV8833 IN4 |
 | 27 | 13 | Turntable DRV8833 IN2 |
 
-While the Pi boots, GPIO 2-8 float high and GPIO 9-27 float low. The pumps are on pins that start low, so none runs at boot, and each stepper coil's two inputs start at the same level (both low = off, both high = brake), so no coil is powered before the program starts.
+While the Pi boots, GPIO 2-8 float high and GPIO 9-27 float low. The pumps and the LED are on pins that start low, so nothing switches on at boot, and each stepper coil's two inputs start at the same level (both low = off, both high = brake), so no coil is powered before the program starts.
 
 Turn SPI and the serial console off (`sudo raspi-config` → Interface Options), so GPIO 7-11, 14 and 15 work as plain pins. Turn I2C on.
 
@@ -104,6 +104,8 @@ MOSFET or relay board, never straight from a Pi pin.
 | SDA | GPIO 2 (header 3) |
 | SCL | GPIO 3 (header 5) |
 | A0, A1, A2 | Ground (address 0x18) |
+
+The program reads it once a second and lights the LED on GPIO 9 while it reads above 23 °C (`ROOM_TEMPERATURE_C` in `settings.py`). LED: GPIO 9 → 330 Ω resistor → LED long leg (anode); short leg (cathode) → ground.
 
 ### I2C addresses
 

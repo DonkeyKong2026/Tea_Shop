@@ -21,8 +21,8 @@ def test_i2c_pins_are_kept_for_i2c():
     assert {p.number for p in PINS if p.owner == "i2c"} == {I2C_SDA, I2C_SCL}
 
 
-def test_pumps_start_off_while_the_pi_boots():
-    assert all(p.number in BOOT_LOW_GPIO for p in PINS if p.owner == "pumps")
+def test_pumps_and_led_start_off_while_the_pi_boots():
+    assert all(p.number in BOOT_LOW_GPIO for p in PINS if p.owner in ("pumps", "temperature"))
 
 
 def test_each_stepper_coil_starts_unpowered_while_the_pi_boots():

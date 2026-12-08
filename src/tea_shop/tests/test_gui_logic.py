@@ -1,14 +1,14 @@
 """Pure logic behind the street scene (no window is opened)."""
-from gui.cup import FILL, TEA_FILL, CupAnimation
+from gui.cup import FILL, CupAnimation
 from gui.lanterns import IDLE_PERIOD, column_centre, idle_glow, idle_lit, label_y, lantern_at
 from gui.menu import MENU
 from gui.screens import TOUCH_AWAKE_S, awake_or_touched
 from interfaces import StepEvent, StepKind
 
-KINDS = [StepKind.PAYMENT, StepKind.DISPENSE_CUP, StepKind.TURN, StepKind.POUR, StepKind.ADD_MILK,
+KINDS = [StepKind.PAYMENT, StepKind.DISPENSE_CUP, StepKind.TURN, StepKind.POUR,
          StepKind.MOVE_TO_STAND, StepKind.SERVE]
-NUMBERS = [0, 1, 2, 3, 4, 5, 0]
-STEPS = [StepEvent(kind, kind.value, number, 5) for kind, number in zip(KINDS, NUMBERS)]
+NUMBERS = [0, 1, 2, 3, 4, 0]
+STEPS = [StepEvent(kind, kind.value, number, 4) for kind, number in zip(KINDS, NUMBERS)]
 EVENT = dict(zip(KINDS, STEPS))
 
 
@@ -23,7 +23,7 @@ def test_cup_follows_the_steps_to_a_filled_cup():
         for _ in range(40):
             cup.advance(0.1)
     assert values(cup) == (1.0, FILL, 0.0)
-    assert cup.steps_done == cup.total_steps == 5
+    assert cup.steps_done == cup.total_steps == 4
     cup.finish()
     assert values(cup) == (1.0, FILL, 1.0)
 
@@ -48,8 +48,6 @@ def test_cup_targets_per_step():
     cup.on_step(EVENT[StepKind.TURN])
     assert cup.targets()[1] == 0.0
     cup.on_step(EVENT[StepKind.POUR])
-    assert cup.targets()[1] == TEA_FILL
-    cup.on_step(EVENT[StepKind.ADD_MILK])
     assert cup.targets()[1] == FILL
 
 

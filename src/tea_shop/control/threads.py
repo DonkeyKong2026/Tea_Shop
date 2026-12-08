@@ -1,4 +1,4 @@
-"""The background threads: one reads the range finder, one makes drinks."""
+"""The background threads: one reads the range finder, one makes drinks, one runs the temperature LED."""
 import queue
 import threading
 import time
@@ -49,6 +49,21 @@ class RangeThread(_LoopThread):
                 self.sink.presence_changed(change)
             self.card.update(card_distance)
             # The gap between readings lets old echoes die away so they aren't counted.
+            if self._wait(self.period_s):
+                return
+
+
+class TemperatureThread(_LoopThread):
+    """Every period: one temperature reading, which switches the temperature LED."""
+
+    def __init__(self, light, period_s: float):
+        super().__init__()
+        self.light = light
+        self.period_s = period_s
+
+    def run(self):
+        while not self._stop_event.is_set():
+            self.light.update()
             if self._wait(self.period_s):
                 return
 

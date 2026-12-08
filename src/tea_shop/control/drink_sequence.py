@@ -2,7 +2,7 @@
 
 Each step's run(drink) must return True before the next one starts. To add a
 station, write a Step class with a `kind`, a `label` and a `run(drink) -> True`,
-and put it in the list in build_default_steps. The touchscreen follows the
+and put it in the list in build_default_steps. The screen follows the
 StepKind, and the progress count follows the list, so nothing else needs to change.
 """
 from interfaces import NOT_PROGRESS_STEPS, StepEvent, StepKind
@@ -80,8 +80,8 @@ class ServeStep:
         return True
 
 
-def build_default_steps(card, screw, turntable, pumps, milk, arm, sink, drink_count):
-    """Pay, drop a cup, turn it to the pumps, pour the drink and milk, carry it to the stand.
+def build_default_steps(card, screw, turntable, pumps, arm, sink, drink_count):
+    """Pay, drop a cup, turn it to the pumps, pour the drink, carry it to the stand.
 
     Raises ValueError if there isn't exactly one pump per drink.
     """
@@ -90,7 +90,6 @@ def build_default_steps(card, screw, turntable, pumps, milk, arm, sink, drink_co
         MoveStep(StepKind.DISPENSE_CUP, "Dispensing cup", screw),
         RotateStep(turntable),
         PourStep(pumps, drink_count),
-        MoveStep(StepKind.ADD_MILK, "Adding milk", milk),
         MoveStep(StepKind.MOVE_TO_STAND, "Moving cup to stand", arm),
         ServeStep(sink),
     ]

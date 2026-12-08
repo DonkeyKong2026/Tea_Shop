@@ -18,13 +18,12 @@ class Drink:
 
 
 class StepKind(Enum):
-    """What a step of the drink sequence does. The touchscreen reacts to these, never to label text."""
+    """What a step of the drink sequence does. The screen reacts to these, never to label text."""
 
     PAYMENT = "payment"
     DISPENSE_CUP = "dispense_cup"
     TURN = "turn"
     POUR = "pour"
-    ADD_MILK = "add_milk"
     MOVE_TO_STAND = "move_to_stand"
     SERVE = "serve"
 
@@ -59,6 +58,11 @@ class Switch(Protocol):
 class RangeSensor(Protocol):
     def distance_m(self) -> float | None:
         """One reading in metres; None if no echo came back."""
+
+
+class TemperatureSensor(Protocol):
+    def temperature_c(self) -> float:
+        """One reading in degC. Raises OSError if the sensor can't be read."""
 
 
 class Rotator(Protocol):

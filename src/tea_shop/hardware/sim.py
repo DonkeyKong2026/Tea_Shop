@@ -24,6 +24,36 @@ class SimRange:
         return self.distance_m_value
 
 
+class SimTemperature:
+    """Temperature sensor for --sim: a fixed room temperature that H nudges up or down."""
+
+    def __init__(self, celsius=22.0, step_c=2.0):
+        self.celsius = celsius
+        self.step_c = step_c
+        self.is_warmed = False
+
+    def toggle_warm(self):
+        """Warm the room by step_c, or cool it back."""
+        self.celsius += -self.step_c if self.is_warmed else self.step_c
+        self.is_warmed = not self.is_warmed
+
+    def temperature_c(self):
+        return self.celsius
+
+
+class SimSwitch:
+    """An on/off output for --sim that remembers whether it is on."""
+
+    def __init__(self):
+        self.is_on = False
+
+    def on(self):
+        self.is_on = True
+
+    def off(self):
+        self.is_on = False
+
+
 class SimRotator:
     def __init__(self, delay_s=0.3):
         self.delay_s = delay_s

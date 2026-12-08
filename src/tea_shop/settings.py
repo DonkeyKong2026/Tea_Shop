@@ -31,7 +31,10 @@ ARM_REVERSED = (False, False)
 
 # Pumps
 PUMP_SECONDS = 3.0
-MILK_SECONDS = 2.0
+
+# Temperature LED: on while the MCP9808 reads above this, checked every period.
+ROOM_TEMPERATURE_C = 23.0
+TEMPERATURE_PERIOD_S = 1.0
 
 # Arm: where the cup is picked up (on the turntable, at the pump station) and set
 # down (on the stand), in mm: x forward, y right, z = the surface the cup stands on.
@@ -48,6 +51,9 @@ ARM_CARRY_S = 6.0
 PI_FPS = (12, 8)
 SIM_FPS = (40, 30)
 SIM_SCALE = 2
+
+# Simulated room temperature for --sim (degC); H in --sim warms or cools it by 2 degC.
+SIM_TEMPERATURE_C = 22.0
 
 # Simulated part timings for --sim (seconds)
 SIM_TURN_S = 0.3

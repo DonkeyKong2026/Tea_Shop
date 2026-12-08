@@ -10,13 +10,13 @@ def test_sim_machine_full_drink_without_gui():
     machine = build_sim(sink, delay_s=0)
     card = CardTap(0.05, 1, 60.0)
     steps = build_default_steps(card, machine.screw, machine.turntable, machine.pumps,
-                                machine.milk, machine.arm, sink, drink_count=len(machine.pumps))
+                                machine.arm, sink, drink_count=len(machine.pumps))
     card.paid.set()
     steps = steps[1:]   # skip the wait for a card tap
     assert DrinkSequence(steps, sink).run(Drink(2, "Drink 3")) is True
     assert machine.turntable.turns == 1
     assert [pump.moves for pump in machine.pumps] == [0, 0, 1]
-    assert machine.milk.moves == 1 and machine.arm.moves == 1
+    assert machine.arm.moves == 1
     machine.safe_stop()
 
 

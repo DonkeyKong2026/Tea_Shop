@@ -1,7 +1,7 @@
 """Controller for the Tea Shop machine.
 
 Run on the Pi:       python3 main.py
-Run anywhere (demo): python3 main.py --sim     (P: walk up / walk away, T: tap a card)
+Run anywhere (demo): python3 main.py --sim     (P: walk up / walk away, T: tap a card, H: warm / cool the room)
 Esc quits and turns everything off.
 
 This is the only file that builds real (or simulated) devices and connects them
@@ -20,7 +20,8 @@ import settings
 from control.drink_sequence import DrinkSequence, build_default_steps
 from control.payment import CardTap
 from control.presence_tracker import PresenceTracker
-from control.threads import RangeThread, SequenceThread
+from control.temperature_light import TemperatureLight
+from control.threads import RangeThread, SequenceThread, TemperatureThread
 from gui.menu import MENU
 
 DRINKS = MENU
@@ -51,15 +52,16 @@ class Machine:
     screw: object
     turntable: object
     pumps: list
-    milk: object
     arm: object
+    temperature_sensor: object
+    temperature_led: object
     safe_stop: Callable[[], None]
     cleanup: Callable[[], None]
 
 
 def build_sim(sink, delay_s=None):
     """Simulated parts for --sim and the tests."""
-    from hardware.sim import SimMover, SimRange, SimRotator
+    from hardware.sim import SimMover, SimRange, SimRotator, SimSwitch, SimTemperature
 
     turn_s = settings.SIM_TURN_S if delay_s is None else delay_s
     move_s = settings.SIM_MOVE_S if delay_s is None else delay_s
@@ -75,8 +77,9 @@ def build_sim(sink, delay_s=None):
         screw=SimMover(move_s),
         turntable=turntable,
         pumps=[SimMover(move_s) for _ in DRINKS],
-        milk=SimMover(move_s),
         arm=SimMover(move_s),
+        temperature_sensor=SimTemperature(settings.SIM_TEMPERATURE_C),
+        temperature_led=SimSwitch(),
         safe_stop=safe_stop,
         cleanup=safe_stop,
     )
@@ -86,6 +89,7 @@ def build_real(sink):
     """The real parts, all on the Pi's GPIO pins."""
     from hardware import gpio_devices
     from hardware.arm import Arm
+    from hardware.mcp9808 import Mcp9808
     from hardware.pumps import Pump
     import pins
 
@@ -104,14 +108,14 @@ def build_real(sink):
     arm = Arm(arm_outputs, pins.ARM_SERVO, arm_joint_pins, settings.ARM_REVERSED,
               settings.ARM_PICKUP_MM, settings.ARM_STAND_MM, settings.ARM_MOVE_S, settings.ARM_CARRY_S)
     pump_switches = [gpio_devices.OutputPin(pin) for pin in pins.PUMP_PINS]
-    milk_switch = gpio_devices.OutputPin(pins.MILK_PIN)
+    temperature_led = gpio_devices.OutputPin(pins.TEMPERATURE_LED_PIN)
 
     def safe_stop():
-        run_all([*(switch.off for switch in pump_switches), milk_switch.off, arm_outputs.all_off,
+        run_all([*(switch.off for switch in pump_switches), arm_outputs.all_off,
                  turntable.release, screw.release])
 
     def cleanup():
-        run_all([safe_stop, arm.stop, gpio_devices.cleanup])
+        run_all([safe_stop, temperature_led.off, arm.stop, gpio_devices.cleanup])
 
     return Machine(
         wake_sensor=wake_sensor,
@@ -119,8 +123,9 @@ def build_real(sink):
         screw=screw,
         turntable=turntable,
         pumps=[Pump(f"pump {i + 1}", switch, settings.PUMP_SECONDS) for i, switch in enumerate(pump_switches)],
-        milk=Pump("milk", milk_switch, settings.MILK_SECONDS),
         arm=arm,
+        temperature_sensor=Mcp9808(pins.MCP9808_ADDR),
+        temperature_led=temperature_led,
         safe_stop=safe_stop,
         cleanup=cleanup,
     )
@@ -168,7 +173,7 @@ def build_app(sim):
 
     card = CardTap(settings.TAP_DISTANCE_M, settings.TAP_READINGS, settings.PAY_TIMEOUT_S)
     steps = build_default_steps(card, machine.screw, machine.turntable, machine.pumps,
-                                machine.milk, machine.arm, bridge, drink_count=len(DRINKS))
+                                machine.arm, bridge, drink_count=len(DRINKS))
     sequence_thread = SequenceThread(DrinkSequence(steps, bridge), bridge, machine.safe_stop)
     tracker = PresenceTracker(settings.WAKE_READINGS, settings.SLEEP_AFTER_S)
     threads = [
@@ -176,12 +181,16 @@ def build_app(sim):
         RangeThread(machine.wake_sensor, machine.card_sensor, tracker, card, bridge,
                     is_busy=lambda: sequence_thread.busy, wake_distance_m=settings.WAKE_DISTANCE_M,
                     period_s=settings.RANGE_PERIOD_S),
+        TemperatureThread(TemperatureLight(machine.temperature_sensor, machine.temperature_led,
+                                           settings.ROOM_TEMPERATURE_C),
+                          settings.TEMPERATURE_PERIOD_S),
     ]
 
     keys = {}
     if sim:
         keys[Qt.Key_P] = machine.wake_sensor.toggle_person
         keys[Qt.Key_T] = machine.card_sensor.tap
+        keys[Qt.Key_H] = machine.temperature_sensor.toggle_warm
 
     window = TeaShopWindow(bridge, sequence_thread.submit, card.cancel, DRINKS,
                            settings.SIM_FPS if sim else settings.PI_FPS, settings.SCREEN_ON_CMD, keys)
