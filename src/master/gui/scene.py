@@ -1,4 +1,4 @@
-"""The night-market scene: one QPainter widget at a fixed 480x320 logical size.
+"""The Hội An street scene: one QPainter widget at a fixed 480x320 logical size.
 
 The static backdrop and counter are drawn once into a cached pixmap; each frame
 only blits that and paints the moving parts (lanterns, cup, particles, text).
@@ -9,13 +9,15 @@ import random
 import time
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import (QColor, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap,
+                           QPolygonF, QRadialGradient)
 from PySide6.QtWidgets import QWidget
 
 from gui import look
 from gui.cup import TOTAL_STEPS, CupAnimation, CupArt, draw_cup
 from gui.effects import Fireflies, Fireworks
-from gui.lanterns import LanternRow, idle_glow, idle_lit, lantern_at, select_kick
+from gui.icons import draw_icon
+from gui.lanterns import LanternRow, idle_glow, idle_lit, lantern_at, select_kick, wire_y
 from gui.screens import Screen
 
 IDLE_FPS = 8          # idle, pay and error screens (protects the range finder timing)
@@ -24,16 +26,13 @@ ACTIVE_FPS = 12       # welcome, menu, making, ready (the SPI screen can't show 
 COUNTER_TOP = 214     # things stand on the counter at this height
 BREW_RECT = QRectF(338, 244, 126, 52)
 CANCEL_RECT = QRectF(338, 244, 126, 52)
-CONTINUE_RECT = QRectF(170, 262, 140, 46)
+CONTINUE_RECT = QRectF(170, 270, 140, 42)
 RESET_RECT = QRectF(180, 204, 120, 46)
 
-# Art placement (image pixels -> screen).
-BACKDROP_SCALE = 0.53                         # 960x540 -> 509x286, sides cropped, stalls above the counter
-COUNTER_BOX = (21, 114, 917, 233)             # visible stall front in counter.png
-COUNTER_ART_TOP = 204                         # its plank top lands here
-CAT_SIZE = (55.5, 45)                         # cat sheet frame (111x90) on screen
+# Sleeping cat sprite (cat_sheet.png frames are 111x90).
+CAT_SIZE = (55.5, 45)
 CAT_STILL_BOX = (13, 16, 84, 70)
-CAT_X = 472 - 55.5                            # asleep at the right end of the counter
+CAT_X = 472 - 55.5   # asleep at the right end of the counter
 FIREWORK_TIMES = [0.0, 0.7, 1.5, 2.3, 3.1, 3.9]
 FIREWORK_SPOTS = [(240, 72), (120, 88), (360, 80), (240, 96), (120, 64), (360, 100)]   # gaps between lanterns
 
@@ -220,7 +219,7 @@ class NightMarketScene(QWidget):
         self.fireflies.draw(p, t)
         self.lanterns.draw(p, t, kicks, show_labels=True)
         breathe = 0.5 + 0.5 * math.sin(2 * math.pi * t / 4.0)
-        self._caption(p, "Come closer to pick your drink", "どうぞ、お近くへ", 0.45 + 0.55 * breathe)
+        self._caption(p, "Come closer to order a drink", 0.45 + 0.55 * breathe)
         lit = idle_lit(t, len(self.menu))
         self._tea_card(p, self.menu[lit], centred=True, alpha=self.lanterns.glow[lit])
 
@@ -228,8 +227,8 @@ class NightMarketScene(QWidget):
         self._draw_cat(p, t)
         self.fireflies.draw(p, t, 0.8)
         self.lanterns.draw(p, t, kicks, show_labels=True)
-        self._text(p, QRectF(0, 206, 480, 30), "Welcome!  いらっしゃいませ", look.font("serif", 22, True), look.PAPER)
-        self._text(p, QRectF(0, 238, 480, 18), "Fresh drinks, made while you watch",
+        self._text(p, QRectF(0, 226, 480, 28), "Welcome!", look.font("display", 24, True), look.PAPER)
+        self._text(p, QRectF(0, 252, 480, 16), "Vietnamese coffee and milk tea, made fresh",
                    look.font("sans", 12), look.GOLD)
         self._button(p, CONTINUE_RECT, "Continue")
 
@@ -237,7 +236,7 @@ class NightMarketScene(QWidget):
         tea = self.menu[self.chosen]
         self.lanterns.draw(p, t, kicks, show_labels=False)
         breathe = 0.5 + 0.5 * math.sin(2 * math.pi * t / 2.0)
-        self._caption(p, "Tap your card on the sensor", "カードをタッチしてください", 0.55 + 0.45 * breathe)
+        self._caption(p, "Tap your card on the sensor", 0.55 + 0.45 * breathe)
         self._tea_card(p, tea, centred=False, alpha=1.0)
         self._button(p, CANCEL_RECT, "Cancel")
 
@@ -245,23 +244,23 @@ class NightMarketScene(QWidget):
         self._draw_cat(p, t)
         self.fireflies.draw(p, t, 0.6)
         self.lanterns.draw(p, t, kicks, show_labels=True)
-        self._caption(p, "Tap a lantern to choose your drink", "お好きな提灯をどうぞ", 1.0)
+        self._caption(p, "Tap a lantern to choose your drink", 1.0)
         if self.selected is None:
-            self._text(p, QRectF(0, 234, 480, 34), "茶屋", look.font("serif", 26, True), look.PAPER)
-            self._text(p, QRectF(0, 272, 480, 18), "TEA HOUSE  ·  お好みをどうぞ",
+            self._text(p, QRectF(0, 236, 480, 32), "Tea Shop", look.font("display", 26, True), look.PAPER)
+            self._text(p, QRectF(0, 270, 480, 18), "Vietnamese coffee  ·  milk tea",
                        look.font("sans", 12), look.GOLD)
         else:
             self._tea_card(p, self.menu[self.selected], centred=False, alpha=1.0)
-            self._button(p, BREW_RECT, "ORDER  注文")
+            self._button(p, BREW_RECT, "Order")
 
     def _paint_making(self, p, t, kicks):
         tea = self.menu[self.chosen]
         self.lanterns.draw(p, t, kicks, show_labels=False)
         draw_cup(p, self.cup, tea, self.cup_art)
-        label = self.cup.label or "Starting your drink / はじめます"
+        label = self.cup.label or "Starting your drink"
         self._text(p, QRectF(0, 230, 480, 24), label, look.font("sans", 16, True), look.PAPER)
         self._dots(p, 268, self.cup.steps_done, QColor(tea.glow))
-        self._text(p, QRectF(0, 284, 480, 20), f"Making {tea.name}  ·  {tea.jp}",
+        self._text(p, QRectF(0, 284, 480, 20), f"Making {tea.name}  ·  {tea.local}",
                    look.font("sans", 12), look.with_alpha(look.PAPER, 0.7))
 
     def _paint_ready(self, p, t, kicks):
@@ -269,9 +268,9 @@ class NightMarketScene(QWidget):
         self.lanterns.draw(p, t, kicks, show_labels=False)
         self.fireworks.draw(p)          # over the market, in front of the lanterns
         draw_cup(p, self.cup, tea, self.cup_art)
-        self._text(p, QRectF(0, 230, 480, 30), "Your drink is ready!", look.font("serif", 22, True), look.PAPER)
-        self._text(p, QRectF(0, 260, 480, 22), "お待たせしました", look.font("serif", 16, True), look.GOLD)
-        self._text(p, QRectF(0, 286, 480, 18), f"Please take your {tea.name}",
+        self._text(p, QRectF(0, 230, 480, 30), "Your drink is ready!", look.font("display", 22, True), look.PAPER)
+        self._text(p, QRectF(0, 260, 480, 22), "Enjoy!", look.font("display", 16, True), look.GOLD)
+        self._text(p, QRectF(0, 286, 480, 18), f"Please take your {tea.name} from the stand",
                    look.font("sans", 12), look.with_alpha(look.PAPER, 0.75))
 
     def _paint_error(self, p, t, kicks):
@@ -281,7 +280,7 @@ class NightMarketScene(QWidget):
         p.setPen(QPen(look.BREW, 2))
         p.setBrush(QColor(29, 22, 32, 240))
         p.drawRoundedRect(panel, 10, 10)
-        self._text(p, QRectF(36, 64, 408, 18), "Machine stopped  ·  申し訳ございません",
+        self._text(p, QRectF(36, 64, 408, 18), "Machine stopped",
                    look.font("sans", 12), look.GOLD)
         self._text(p, QRectF(56, 86, 368, 60), self.error_text or "Something went wrong",
                    look.font("sans", 18, True), look.PAPER, wrap=True)
@@ -296,21 +295,22 @@ class NightMarketScene(QWidget):
         p.setPen(colour)
         p.drawText(rect, align | (Qt.TextWordWrap if wrap else 0), text)
 
-    def _caption(self, p, english, japanese, alpha):
-        main_f = look.font("sans", 15, True)
-        w = QFontMetricsF(main_f).horizontalAdvance(english) + 28
+    def _caption(self, p, text, alpha):
+        """One line of instructions on a dark pill, above the counter."""
+        caption_f = look.font("sans", 15, True)
+        w = QFontMetricsF(caption_f).horizontalAdvance(text) + 32
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(10, 8, 22, 150))        # scrim: the market lights sit right behind the caption
-        p.drawRoundedRect(QRectF((look.WIDTH - w) / 2, 167, w, 36), 10, 10)
-        self._text(p, QRectF(0, 168, 480, 20), english, main_f, look.with_alpha(look.PAPER, alpha))
-        self._text(p, QRectF(0, 187, 480, 14), japanese, look.font("sans", 11), look.with_alpha(look.GOLD, alpha))
+        p.setBrush(QColor(16, 10, 24, 170))
+        p.drawRoundedRect(QRectF((look.WIDTH - w) / 2, 170, w, 30), 15, 15)
+        self._text(p, QRectF(0, 170, 480, 30), text, caption_f, look.with_alpha(look.PAPER, alpha))
 
     def _tea_card(self, p, tea, centred, alpha):
-        """Kanji in a ring of the tea's glow colour, with name, Japanese name (and blurb)."""
+        """The drink's badge (its icon in a ring of its colour), with its name, Vietnamese name and blurb."""
         if alpha <= 0.02:
             return
-        name_f, jp_f, blurb_f = look.font("serif", 22, True), look.font("sans", 12), look.font("sans", 13)
-        text_w = max(QFontMetricsF(name_f).horizontalAdvance(tea.name), QFontMetricsF(jp_f).horizontalAdvance(tea.jp))
+        name_f, local_f, blurb_f = look.font("display", 20, True), look.font("sans", 12), look.font("sans", 12)
+        text_w = max(QFontMetricsF(name_f).horizontalAdvance(tea.name),
+                     QFontMetricsF(local_f).horizontalAdvance(tea.local))
         if centred:
             x0 = (look.WIDTH - (56 + 14 + text_w)) / 2
             ring_y, name_y = 270, 244
@@ -319,16 +319,16 @@ class NightMarketScene(QWidget):
             ring_y, name_y = 270, 234
         p.setOpacity(alpha)
         centre = QPointF(x0 + 28, ring_y)
-        p.setPen(QPen(QColor(tea.glow), 2.2))
-        p.setBrush(QColor(20, 12, 10, 150))
+        p.setPen(QPen(QColor(tea.silk), 2.4))
+        p.setBrush(QColor(255, 246, 230, 40))
         p.drawEllipse(centre, 27, 27)
-        self._text(p, QRectF(centre.x() - 27, centre.y() - 27, 54, 54), tea.kanji,
-                   look.font("serif", 30, True), look.PAPER)
+        draw_icon(p, tea.icon, centre.x(), centre.y(), 34)
         tx = x0 + 70
         self._text(p, QRectF(tx, name_y, 300, 28), tea.name, name_f, look.PAPER, Qt.AlignLeft | Qt.AlignVCenter)
-        self._text(p, QRectF(tx, name_y + 28, 300, 18), tea.jp, jp_f, QColor(tea.glow), Qt.AlignLeft | Qt.AlignVCenter)
+        self._text(p, QRectF(tx, name_y + 27, 300, 18), tea.local, local_f, QColor(tea.glow),
+                   Qt.AlignLeft | Qt.AlignVCenter)
         if not centred:
-            self._text(p, QRectF(tx, name_y + 48, 250, 20), tea.blurb, blurb_f,
+            self._text(p, QRectF(tx, name_y + 46, 236, 20), tea.blurb, blurb_f,
                        look.with_alpha(look.PAPER, 0.85), Qt.AlignLeft | Qt.AlignVCenter)
         p.setOpacity(1.0)
 
@@ -342,7 +342,7 @@ class NightMarketScene(QWidget):
         p.setBrush(grad)
         p.setPen(QPen(look.with_alpha(look.GOLD, 0.8), 1.2))
         p.drawRoundedRect(rect, 10, 10)
-        self._text(p, rect, label, look.font("sans", 18, True), look.PAPER)
+        self._text(p, rect, label, look.font("display", 18, True), look.PAPER)
 
     def _dots(self, p, y, done, colour):
         gap = 18
@@ -364,109 +364,188 @@ class NightMarketScene(QWidget):
 
     # ---- the cached backdrop -----------------------------------------------------
     def _build_backdrop(self, s):
+        """Sky, old-town street and counter, drawn once per screen scale."""
         pix = QPixmap(int(look.WIDTH * s), int(look.HEIGHT * s))
         pix.setDevicePixelRatio(s)
         p = QPainter(pix)
         p.setRenderHint(QPainter.Antialiasing)
-        art = look.load_asset("backdrop.png")
-        p.setRenderHint(QPainter.SmoothPixmapTransform)
-        if art is not None:
-            # cover the width, crop the sides evenly, top of the sky at the top
-            w, h = art.width() * BACKDROP_SCALE, art.height() * BACKDROP_SCALE
-            p.fillRect(QRectF(0, 0, look.WIDTH, look.HEIGHT), look.DUSK_TOP)
-            p.drawPixmap(QRectF((look.WIDTH - w) / 2, 0, w, h), art, QRectF(art.rect()))
-        else:
-            self._draw_sky_and_stalls(p)
-        # the lantern wire
-        from gui.lanterns import wire_y
+        rng = random.Random(11)
+        self._draw_sky(p, rng)
+        self._draw_far_roofs(p, rng)
+        self._draw_lantern_strings(p, rng, y=104, alpha=110)
+        self._draw_shophouses(p, rng)
+        self._draw_lantern_strings(p, rng, y=128, alpha=200)
+        self._draw_wire(p)
+        self._draw_counter(p)
+        p.end()
+        return pix
+
+    @staticmethod
+    def _draw_sky(p, rng):
+        """Dusk over the river: indigo at the top, plum, then a warm glow at the horizon."""
+        sky = QLinearGradient(0, 0, 0, COUNTER_TOP)
+        sky.setColorAt(0.0, look.DUSK_TOP)
+        sky.setColorAt(0.5, look.DUSK_MID)
+        sky.setColorAt(0.78, QColor("#9A4A62"))
+        sky.setColorAt(1.0, look.DUSK_LOW)
+        p.fillRect(QRectF(0, 0, look.WIDTH, COUNTER_TOP), sky)
+        p.setPen(Qt.NoPen)
+        for _ in range(30):
+            p.setBrush(QColor(255, 245, 225, rng.randint(50, 140)))
+            p.drawEllipse(QPointF(rng.uniform(0, 480), rng.uniform(4, 80)), 0.7, 0.7)
+        moon = QPainterPath()
+        moon.addEllipse(QPointF(446, 34), 11, 11)
+        bite = QPainterPath()
+        bite.addEllipse(QPointF(452, 30), 10, 10)
+        p.setBrush(QColor("#FBE9B7"))
+        p.drawPath(moon.subtracted(bite))
+
+    @staticmethod
+    def _draw_far_roofs(p, rng):
+        """A dim row of roofs further down the street, for depth."""
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#3A2A4E"))
+        x = -10
+        while x < look.WIDTH:
+            w, top = rng.uniform(50, 80), rng.uniform(96, 116)
+            p.drawPolygon(QPolygonF([QPointF(x - 4, top + 8), QPointF(x + 8, top), QPointF(x + w - 8, top),
+                                     QPointF(x + w + 4, top + 8), QPointF(x + w + 4, COUNTER_TOP),
+                                     QPointF(x - 4, COUNTER_TOP)]))
+            x += w + rng.uniform(-4, 6)
+
+    @staticmethod
+    def _draw_lantern_strings(p, rng, y, alpha):
+        """Strings of small silk lanterns across the street; nearer strings are brighter."""
+        colours = ["#E8473F", "#F4B942", "#E8862A", "#C2398F", "#3E9B57", "#E8473F"]
+        p.setPen(QPen(QColor(20, 12, 20, alpha), 0.8))
+        sag = QPainterPath(QPointF(0, y))
+        sag.quadTo(QPointF(240, y + 16), QPointF(480, y))
+        p.drawPath(sag)
+        p.setPen(Qt.NoPen)
+        for k in range(17):
+            x = 10 + k * 28 + rng.uniform(-3, 3)
+            u = x / 480
+            line_y = y + 32 * u * (1 - u)
+            colour = QColor(rng.choice(colours))
+            glow = QRadialGradient(QPointF(x, line_y + 7), 9)
+            glow.setColorAt(0, look.with_alpha(colour.lighter(140), alpha / 400))
+            glow.setColorAt(1, look.with_alpha(colour, 0))
+            p.setBrush(glow)
+            p.drawEllipse(QPointF(x, line_y + 7), 9, 9)
+            colour.setAlpha(alpha + 40 if alpha < 215 else 255)
+            p.setBrush(colour)
+            p.drawEllipse(QPointF(x, line_y + 7), 3.2, 4.2)
+
+    @staticmethod
+    def _draw_shophouses(p, rng):
+        """Hội An shophouses: ochre walls, terracotta tile roofs, teal shutters, warm doorways."""
+        walls = [look.WALL, QColor("#E3B656"), QColor("#C99236"), QColor("#E8C36A")]
+        x = -14
+        while x < look.WIDTH:
+            w, h = rng.uniform(78, 104), rng.uniform(64, 84)
+            top = COUNTER_TOP - h
+            wall = rng.choice(walls).darker(135)
+            p.setPen(Qt.NoPen)
+            p.setBrush(wall)
+            p.drawRect(QRectF(x, top, w, h))
+
+            roof = QPolygonF([QPointF(x - 7, top + 2), QPointF(x + 9, top - 15), QPointF(x + w - 9, top - 15),
+                              QPointF(x + w + 7, top + 2)])
+            p.setBrush(look.ROOF.darker(115))
+            p.drawPolygon(roof)
+            p.setPen(QPen(look.ROOF.darker(160), 0.9))
+            for tx in range(int(x - 2), int(x + w + 4), 5):
+                p.drawLine(QPointF(tx, top + 1), QPointF(tx + 3, top - 13))
+            p.setPen(Qt.NoPen)
+            p.setBrush(look.ROOF.darker(170))
+            p.drawRect(QRectF(x + 7, top - 17, w - 14, 3))
+
+            eave_y = top + h * 0.48
+            p.setBrush(look.ROOF.darker(130))
+            p.drawPolygon(QPolygonF([QPointF(x - 3, eave_y + 6), QPointF(x + 4, eave_y), QPointF(x + w - 4, eave_y),
+                                     QPointF(x + w + 3, eave_y + 6)]))
+
+            for k in range(2):
+                wx = x + w * (0.22 + 0.42 * k)
+                p.setBrush(QColor(255, 196, 110, 200))
+                p.drawRect(QRectF(wx, top + 10, 14, 15))
+                p.setBrush(look.SHUTTER.darker(120))
+                p.drawRect(QRectF(wx - 6, top + 10, 6, 15))
+                p.drawRect(QRectF(wx + 14, top + 10, 6, 15))
+
+            door_w = w * 0.42
+            door_x = x + (w - door_w) / 2
+            light = QLinearGradient(0, eave_y + 8, 0, COUNTER_TOP)
+            light.setColorAt(0, QColor("#FFCB7A"))
+            light.setColorAt(1, QColor("#E58E3C"))
+            p.setBrush(light)
+            p.drawRect(QRectF(door_x, eave_y + 10, door_w, COUNTER_TOP - eave_y - 10))
+            p.setBrush(look.SHUTTER.darker(110))
+            p.drawRect(QRectF(door_x - 8, eave_y + 10, 8, COUNTER_TOP - eave_y - 10))
+            p.drawRect(QRectF(door_x + door_w, eave_y + 10, 8, COUNTER_TOP - eave_y - 10))
+
+            if rng.random() < 0.6:
+                corner = x + (w - 6 if rng.random() < 0.5 else 6)
+                for _ in range(26):
+                    bx = corner + rng.uniform(-14, 14)
+                    by = top + rng.uniform(-4, 26)
+                    green = rng.random() < 0.35
+                    p.setBrush(QColor("#2E6B3A") if green else QColor(rng.choice(["#D6307E", "#E0459A", "#B8266A"])))
+                    p.drawEllipse(QPointF(bx, by), 2.4, 2.1)
+            x += w + rng.uniform(4, 10)
+
+    @staticmethod
+    def _draw_wire(p):
+        """The wire the big drink lanterns hang from."""
         wire = QPainterPath(QPointF(0, wire_y(0)))
         for x in range(8, look.WIDTH + 1, 8):
             wire.lineTo(QPointF(x, wire_y(x)))
         p.setPen(QPen(QColor("#0C0C14"), 1.6))
         p.setBrush(Qt.NoBrush)
         p.drawPath(wire)
-        counter = look.load_asset("counter.png")
-        if counter is not None:
-            # full width; the bottom of the stall front runs off the screen
-            x, y, w, h = COUNTER_BOX
-            k = look.WIDTH / w
-            p.fillRect(QRectF(0, COUNTER_ART_TOP + 20, look.WIDTH, look.HEIGHT), QColor("#140C14"))
-            p.drawPixmap(QRectF(0, COUNTER_ART_TOP, look.WIDTH, h * k), counter, QRectF(x, y, w, h))
-            scrim = QLinearGradient(0, COUNTER_TOP + 12, 0, COUNTER_TOP + 30)   # calm the noren under the text
-            scrim.setColorAt(0, QColor(8, 5, 12, 0))
-            scrim.setColorAt(1, QColor(8, 5, 12, 95))
-            p.fillRect(QRectF(0, COUNTER_TOP + 12, look.WIDTH, look.HEIGHT), scrim)
-        else:
-            self._draw_counter(p)
-        p.end()
-        return pix
-
-    @staticmethod
-    def _draw_sky_and_stalls(p):
-        sky = QLinearGradient(0, 0, 0, COUNTER_TOP)
-        sky.setColorAt(0.0, look.DUSK_TOP)
-        sky.setColorAt(0.55, QColor("#2E3358"))
-        sky.setColorAt(0.85, look.DUSK_LOW)
-        sky.setColorAt(1.0, QColor("#5E4A6C"))
-        p.fillRect(QRectF(0, 0, look.WIDTH, COUNTER_TOP), sky)
-        rng = random.Random(11)
-        p.setPen(Qt.NoPen)
-        for _ in range(26):
-            p.setBrush(QColor(255, 245, 225, rng.randint(40, 120)))
-            p.drawEllipse(QPointF(rng.uniform(0, 480), rng.uniform(4, 110)), 0.7, 0.7)
-        # far stalls with pointed roofs and warm windows
-        x = -10
-        while x < look.WIDTH:
-            w, h = rng.uniform(46, 70), rng.uniform(42, 66)
-            top = COUNTER_TOP - h
-            p.setBrush(QColor("#2A2B4A"))
-            p.drawRect(QRectF(x, top, w, h))
-            p.drawPolygon(QPolygonF([QPointF(x - 6, top), QPointF(x + w / 2, top - 11), QPointF(x + w + 6, top)]))
-            p.setBrush(QColor(240, 170, 90, 70))
-            for wx in range(int(x + 8), int(x + w - 8), 14):
-                if rng.random() < 0.55:
-                    p.drawRect(QRectF(wx, top + 10, 6, 7))
-            x += w + rng.uniform(2, 10)
-        # a distant string of tiny lanterns
-        for k in range(30):
-            lx = 8 + k * 16
-            ly = 132 + 6 * math.sin(lx / 70)
-            p.setBrush(QColor(255, 150, 80, 110))
-            p.drawEllipse(QPointF(lx, ly), 1.6, 1.6)
-        # near stalls: dark awnings (the caption sits on these)
-        x = -20
-        while x < look.WIDTH:
-            w, h = rng.uniform(80, 110), rng.uniform(40, 50)
-            top = COUNTER_TOP - h
-            p.setBrush(QColor("#151A2D"))
-            p.drawRect(QRectF(x, top, w, h))
-            p.setBrush(QColor("#1E2440"))
-            p.drawPolygon(QPolygonF([QPointF(x - 4, top + 6), QPointF(x + 6, top - 6),
-                                     QPointF(x + w - 6, top - 6), QPointF(x + w + 4, top + 6)]))
-            x += w + rng.uniform(6, 16)
 
     @staticmethod
     def _draw_counter(p):
+        """Teak counter top over a band of patterned cement tiles, dark wood below for the text."""
         top = COUNTER_TOP
         p.setPen(Qt.NoPen)
-        plank = QLinearGradient(0, top - 4, 0, top + 2)
-        plank.setColorAt(0, QColor("#B07E55"))
-        plank.setColorAt(1, QColor("#8E6142"))
-        p.fillRect(QRectF(0, top - 4, look.WIDTH, 6), plank)
-        p.fillRect(QRectF(0, top + 2, look.WIDTH, 8), QColor("#6E4630"))
-        p.fillRect(QRectF(0, top + 10, look.WIDTH, look.HEIGHT - top - 10), QColor("#3B251B"))
-        p.setPen(QPen(QColor("#2B1A13"), 1.2))
-        for x in range(60, look.WIDTH, 60):
-            p.drawLine(QPointF(x, top + 10), QPointF(x, look.HEIGHT))
-        rng = random.Random(5)
-        p.setPen(QPen(QColor(255, 220, 180, 14), 1))
-        for _ in range(18):
-            y = rng.uniform(top + 16, look.HEIGHT - 4)
-            x = rng.uniform(0, 440)
-            p.drawLine(QPointF(x, y), QPointF(x + rng.uniform(20, 50), y + rng.uniform(-1, 1)))
-        shadow = QLinearGradient(0, top + 10, 0, top + 20)
-        shadow.setColorAt(0, QColor(0, 0, 0, 110))
-        shadow.setColorAt(1, QColor(0, 0, 0, 0))
-        p.fillRect(QRectF(0, top + 10, look.WIDTH, 10), shadow)
-        p.setPen(QPen(QColor(255, 230, 190, 60), 1))
-        p.drawLine(QPointF(0, top - 4), QPointF(look.WIDTH, top - 4))
+        plank = QLinearGradient(0, top - 5, 0, top + 2)
+        plank.setColorAt(0, QColor("#B9824F"))
+        plank.setColorAt(1, QColor("#8A5A33"))
+        p.fillRect(QRectF(0, top - 5, look.WIDTH, 7), plank)
+        NightMarketScene._draw_tiles(p, top + 2, 12)
+        p.fillRect(QRectF(0, top + 14, look.WIDTH, 1.5), look.GOLD.darker(130))
+        body = QLinearGradient(0, top + 15, 0, look.HEIGHT)
+        body.setColorAt(0, QColor("#3A2216"))
+        body.setColorAt(1, QColor("#1E120C"))
+        p.fillRect(QRectF(0, top + 15.5, look.WIDTH, look.HEIGHT - top), body)
+        p.setPen(QPen(QColor(0, 0, 0, 70), 1))
+        for x in range(80, look.WIDTH, 80):
+            p.drawLine(QPointF(x, top + 18), QPointF(x, look.HEIGHT))
+        p.setPen(QPen(QColor(255, 230, 190, 70), 1))
+        p.drawLine(QPointF(0, top - 5), QPointF(look.WIDTH, top - 5))
+
+    @staticmethod
+    def _draw_tiles(p, y, size):
+        """A row of Vietnamese encaustic cement tiles (gạch bông): cream, teal petals, red corners."""
+        p.save()
+        p.setClipRect(QRectF(0, y, look.WIDTH, size))
+        p.setPen(Qt.NoPen)
+        for i in range(int(look.WIDTH // size) + 1):
+            x = i * size
+            c = QPointF(x + size / 2, y + size / 2)
+            p.setBrush(QColor("#EFE3C8"))
+            p.drawRect(QRectF(x, y, size, size))
+            p.setBrush(QColor("#B8442F"))
+            for cx, cy in ((x, y), (x + size, y), (x, y + size), (x + size, y + size)):
+                p.drawEllipse(QPointF(cx, cy), size * 0.28, size * 0.28)
+            p.setBrush(look.JADE)
+            for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):
+                p.drawEllipse(QPointF(c.x() + dx * size * 0.2, c.y() + dy * size * 0.2), size * 0.14, size * 0.14)
+            p.setBrush(look.GOLD)
+            p.drawEllipse(c, size * 0.1, size * 0.1)
+            p.setBrush(QColor(0, 0, 0, 40))
+            p.drawRect(QRectF(x + size - 0.6, y, 0.6, size))
+        p.setBrush(QColor(10, 6, 12, 60))
+        p.drawRect(QRectF(0, y, look.WIDTH, size))
+        p.restore()

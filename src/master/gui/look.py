@@ -1,4 +1,9 @@
-"""Palette, fonts and optional image assets shared by the scene's painters."""
+"""Palette, fonts and image assets shared by the scene's painters.
+
+The look is a Hội An evening: ochre shophouses under silk lanterns, a dusk sky,
+and a café counter faced with patterned cement tiles. Text is English, set in
+Be Vietnam Pro (bundled in gui/assets/fonts, SIL Open Font License).
+"""
 import json
 from pathlib import Path
 
@@ -7,38 +12,50 @@ from PySide6.QtGui import QColor, QFont, QFontDatabase, QPixmap
 
 WIDTH, HEIGHT = 480, 320          # logical size of the 3.5-inch screen
 ASSETS = Path(__file__).parent / "assets"
+FONTS = ASSETS / "fonts"
 
-DUSK_TOP = QColor("#1B2A44")
-DUSK_LOW = QColor("#46406A")
-LANTERN_LIT = QColor("#E8473F")
-LANTERN_UNLIT = QColor("#7A2B2A")
-PAPER = QColor("#F3E9DA")
-GOLD = QColor("#E9B949")
-BREW = QColor("#C73E3A")
-INK = QColor("#160F12")
+DUSK_TOP = QColor("#1B2142")      # indigo night at the top of the sky
+DUSK_MID = QColor("#43305E")      # plum
+DUSK_LOW = QColor("#D9774A")      # last warm light on the horizon
+WALL = QColor("#D9A441")          # Hội An ochre
+ROOF = QColor("#7E3324")          # terracotta tiles
+SHUTTER = QColor("#2F6F6A")       # teal wooden shutters
+WOOD = QColor("#5A3622")          # counter timber
+PAPER = QColor("#FFF6E6")         # text
+GOLD = QColor("#F4B942")          # accents, progress dots
+BREW = QColor("#C8372D")          # lacquer-red buttons
+JADE = QColor("#2F8F83")
+INK = QColor("#1B1220")
 
-SERIF_FAMILIES = ["Noto Serif CJK JP", "Noto Serif JP", "Yu Mincho", "MS Mincho"]
-SANS_FAMILIES = ["Noto Sans CJK JP", "Noto Sans JP", "Yu Gothic UI", "Meiryo", "MS Gothic"]
+FONT_FAMILY = "Be Vietnam Pro"
+FALLBACK_FAMILIES = ["DejaVu Sans", "Liberation Sans"]
 
 _fonts = {}
+_family = None
 
 
-def _pick(candidates):
-    installed = set(QFontDatabase.families())
-    for name in candidates:
-        if name in installed:
-            return name
-    return None
+def _font_family():
+    """Load the bundled fonts once and return the family to use."""
+    global _family
+    if _family is None:
+        for path in sorted(FONTS.glob("*.ttf")):
+            QFontDatabase.addApplicationFont(str(path))
+        installed = set(QFontDatabase.families())
+        choices = [FONT_FAMILY] + FALLBACK_FAMILIES
+        _family = next((name for name in choices if name in installed), "")
+    return _family
 
 
 def font(kind, px, bold=False):
-    """kind: 'serif' (kanji, headings) or 'sans' (UI text). Cached; falls back to the default font."""
+    """kind: 'display' (headings, drink names) or 'sans' (everything else). Cached."""
     key = (kind, px, bold)
     if key not in _fonts:
-        family = _pick(SERIF_FAMILIES if kind == "serif" else SANS_FAMILIES)
-        f = QFont(family) if family else QFont()
+        f = QFont(_font_family())
         f.setPixelSize(px)
-        f.setBold(bold)
+        if kind == "display":
+            f.setWeight(QFont.ExtraBold if bold else QFont.DemiBold)
+        else:
+            f.setWeight(QFont.Bold if bold else QFont.Normal)
         _fonts[key] = f
     return _fonts[key]
 

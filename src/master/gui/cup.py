@@ -27,22 +27,6 @@ NOT_COUNTED = {"Payment", "Serving"}
 # seconds for each animation
 SLIDE_S, POUR_S, LID_S = 0.9, 2.5, 1.2
 
-JAPANESE = {
-    "Dispensing cup": "カップを用意しています",
-    "Turning": "回しています",
-    "Pouring drink": "注いでいます",
-    "Adding milk": "ミルクを加えています",
-    "Moving cup to stand": "カップを運んでいます",
-    "Serving": "お待たせしました",
-}
-
-
-def step_label(name):
-    """Bilingual caption for a step."""
-    jp = JAPANESE.get(name)
-    return f"{name} / {jp}" if jp else name
-
-
 class CupAnimation:
     def __init__(self):
         self.reset()
@@ -61,7 +45,7 @@ class CupAnimation:
             return
         self.steps_done = min(TOTAL_STEPS, self.steps_done + 1)
         self.stage = max(self.stage, STEP_STAGE.get(name, self.stage))    # never backwards
-        self.label = step_label(name)
+        self.label = name
 
     def targets(self):
         return TARGETS[self.stage]

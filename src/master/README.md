@@ -8,7 +8,7 @@ One program that runs the whole machine from the touchscreen.
 |---|---|---|---|
 | Sleep | Lanterns light up one by one | The range finder reads under 50 cm five times in a row (or the screen is tapped) | Range finder pinged every 60 ms |
 | Welcome | "Welcome! いらっしゃいませ" | Continue is tapped | — |
-| Menu | Three lanterns, one per drink | A drink is tapped, then ORDER | The choice is stored as the drink number (0-2) |
+| Menu | Three silk lanterns, one per drink | A drink is tapped, then Order | The choice is stored as the drink number (0-2) |
 | Pay | "Tap your card on the sensor" | Three readings in a row under 5 cm on the range finder | Cancel, or 60 s without a tap, goes back to the menu |
 | Making | Cup animation and step caption | Each step finishes | Cup screw → quarter turn → pump 1-3 for the chosen drink → milk pump → arm carries the cup to the stand |
 | Ready | "Your drink is ready!" for 5 s | — | Back to Welcome for the next customer, or Sleep if nobody is there |
@@ -107,7 +107,7 @@ LCD_25     display      PI 25      LCD reset
    `LCD35-show` script does this) and make sure `/boot/firmware/config.txt` has
    `dtparam=spi=on` and `dtoverlay=waveshare35a` (or the name the driver uses).
    Reboot; a new framebuffer (usually `/dev/fb1`) should appear.
-3. `sudo apt install fonts-noto-cjk` (kanji) and `pip install rpi-lgpio` (Pi 5 GPIO).
+3. `pip install rpi-lgpio` (Pi 5 GPIO). The font is bundled, so nothing else to install.
 4. `python3 main.py`. If the window doesn't land on the small screen, run
    `QT_QPA_PLATFORM=linuxfb:fb=/dev/fb1 python3 main.py`.
 5. Calibrate the touch (`xinput_calibrator`, or the overlay's `swapxy`/`invx`/`invy`
@@ -115,10 +115,13 @@ LCD_25     display      PI 25      LCD reset
 6. Walk up 5 times during the idle loop: each should wake within about 1 s. If not,
    lower the idle frame rate in `gui/scene.py` (`IDLE_FPS`) or set `MAX_EMBERS = 0`.
 
-The GUI is one 480×320 scene (`gui/scene.py`), capped at 12 fps (8 fps on the idle
-and error screens). In `--sim` it is shown at ×2. All art is drawn in code; a PNG
-named `backdrop.png`, `lantern.png` or `cup.png` in `gui/assets/` replaces the drawn
-version if present. Teas live in `gui/menu.py`.
+The GUI is one 480×320 scene (`gui/scene.py`), capped at 12 fps (8 fps on the idle,
+pay and error screens). In `--sim` it is shown at ×2. The look is a Hội An evening:
+silk lanterns in each drink's colour (`gui/lanterns.py`), ochre shophouses, and a café
+counter faced with cement tiles, all drawn in code. The drink badges are drawn in
+`gui/icons.py`; the cup (`cup.png`) and the sleeping cat are images in `gui/assets/`.
+Text is English, in Be Vietnam Pro (`gui/assets/fonts/`, SIL Open Font License).
+Drinks, their Vietnamese names and colours live in `gui/menu.py`.
 
 ## How it fits together
 

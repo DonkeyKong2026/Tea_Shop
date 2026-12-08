@@ -1,35 +1,22 @@
-"""The wire of paper lanterns: layout, idle cycle, sway, hit-testing, and drawing.
+"""The wire of silk lanterns: layout, idle cycle, sway, hit-testing, and drawing.
 
-The pure functions at the top (no Qt needed to call them) are what the tests check.
+Each drink has a Hội An silk lantern in its own colour: a round silk body on a
+bamboo frame, with wooden caps and a tassel. The pure functions at the top (no
+Qt needed to call them) are what the tests check.
 """
 import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
+from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
 
 from gui import look
 from gui.menu import MENU
 
 COLUMN_W = look.WIDTH / len(MENU)     # each lantern owns an equal column of the screen
 
-# lantern.png: content box in the image, and where its paper body is (image pixels)
-ART_BOX = (42, 0, 65, 149)            # x, y, w, h of the visible lantern
-ART_BODY_TOP, ART_BODY_BOTTOM, ART_BODY_W = 24, 104, 64
-ART_SCALE = 0.72                      # image pixels -> screen pixels
-USE_ART = look.has_asset("lantern.png")
-
-if USE_ART:
-    CORD = 4
-    ART_W, ART_H = ART_BOX[2] * ART_SCALE, ART_BOX[3] * ART_SCALE
-    BODY_W = ART_BODY_W * ART_SCALE
-    BODY_H = (ART_BODY_BOTTOM - ART_BODY_TOP) * ART_SCALE
-    BODY_CY = CORD + (ART_BODY_TOP + ART_BODY_BOTTOM) / 2 * ART_SCALE   # body centre below hang point
-    HANG_H = CORD + ART_H
-else:
-    CORD, CAP_H, BODY_W, BODY_H, TASSEL = 10, 5, 56, 64, 14
-    BODY_CY = CORD + CAP_H + BODY_H / 2
-    HANG_H = CORD + CAP_H + BODY_H + CAP_H + TASSEL     # hang point to tassel tip
-CAP_H, TASSEL = 5, 14
+CORD, CAP_H, BODY_W, BODY_H, NECK, TASSEL = 10, 6, 58, 70, 10, 18
+BODY_CY = CORD + CAP_H + BODY_H / 2                  # body centre below the hang point
+HANG_H = CORD + CAP_H + BODY_H + CAP_H + TASSEL     # hang point to tassel tip
 HIT_TOP, HIT_BOTTOM = 8, 168                         # lantern + label tap area (y)
 IDLE_PERIOD = 3.0         # seconds each lantern stays lit in the attract loop
 IDLE_FADE = 0.8           # fade-in / fade-out time inside that period
@@ -92,99 +79,95 @@ def select_kick(dt):
 
 
 # draw
-def _body_path():
-    path = QPainterPath()
+def _silk_outline(half_width_scale=1.0):
+    """One side-to-side slice of the lantern's round silk body, from the top neck to the bottom neck."""
     top = CORD + CAP_H
-    path.addRoundedRect(QRectF(-BODY_W / 2, top, BODY_W, BODY_H), BODY_W * 0.46, BODY_H * 0.42)
+    bottom = top + BODY_H
+    neck = NECK * half_width_scale
+    bulge = BODY_W * 0.62 * half_width_scale
+    path = QPainterPath(QPointF(-neck, top))
+    path.cubicTo(QPointF(-bulge, top + BODY_H * 0.10), QPointF(-bulge, bottom - BODY_H * 0.10),
+                 QPointF(-neck, bottom))
+    path.lineTo(QPointF(neck, bottom))
+    path.cubicTo(QPointF(bulge, bottom - BODY_H * 0.10), QPointF(bulge, top + BODY_H * 0.10),
+                 QPointF(neck, top))
+    path.closeSubpath()
     return path
 
 
-def make_lantern_pixmap(kanji, lit, scale):
-    """One lantern hanging from (0, 0), pre-rendered so each frame only blits + rotates."""
-    art = look.load_asset("lantern.png") if USE_ART else None
-    w, h = (ART_W if art is not None else BODY_W) + 8, HANG_H + 2
+def make_lantern_pixmap(silk, lit, scale):
+    """One lantern hanging from (0, 0), pre-rendered so each frame only blits and rotates."""
+    w, h = BODY_W + 10, HANG_H + 2
     pix = QPixmap(int(w * scale), int(h * scale))
     pix.setDevicePixelRatio(scale)
     pix.fill(Qt.transparent)
     p = QPainter(pix)
     p.setRenderHint(QPainter.Antialiasing)
-    p.setRenderHint(QPainter.SmoothPixmapTransform)
     p.translate(w / 2, 0)
     p.setPen(QPen(QColor("#141014"), 1.2))
     p.drawLine(QPointF(0, 0), QPointF(0, CORD + 2))
 
-    if art is not None:
-        p.drawPixmap(QRectF(-ART_W / 2, CORD, ART_W, ART_H), art, QRectF(*ART_BOX))
-        if not lit:
-            # unlit: the same lantern, darkened (only where the lantern is opaque)
-            p.setCompositionMode(QPainter.CompositionMode_SourceAtop)
-            p.fillRect(QRectF(-w / 2, 0, w, h), QColor(30, 10, 20, 215))
-            p.setCompositionMode(QPainter.CompositionMode_SourceOver)
-        p.setFont(look.font("serif", 28, bold=True))
-        p.setPen(QColor("#240C0C") if lit else QColor(10, 2, 4, 150))
-        p.drawText(QRectF(-BODY_W / 2, BODY_CY - BODY_H / 2, BODY_W, BODY_H), Qt.AlignCenter, kanji)
-        p.end()
-        return pix
-
     top = CORD + CAP_H
-    body = _body_path()
-    centre = QPointF(0, top + BODY_H * 0.45)
-    grad = QRadialGradient(centre, BODY_W * 0.62)
+    bottom = top + BODY_H
+    colour = QColor(silk)
+    body = _silk_outline()
+    grad = QRadialGradient(QPointF(0, top + BODY_H * 0.5), BODY_W * 0.62)
     if lit:
-        grad.setColorAt(0.0, QColor("#FFC27A"))
-        grad.setColorAt(0.45, QColor("#F2683F"))
-        grad.setColorAt(0.85, look.LANTERN_LIT)
-        grad.setColorAt(1.0, QColor("#A8302B"))
+        grad.setColorAt(0.0, QColor("#FFF1C9"))
+        grad.setColorAt(0.35, colour.lighter(150))
+        grad.setColorAt(0.8, colour)
+        grad.setColorAt(1.0, colour.darker(140))
     else:
-        grad.setColorAt(0.0, look.LANTERN_UNLIT)
-        grad.setColorAt(0.75, QColor("#5E2121"))
-        grad.setColorAt(1.0, QColor("#3C1415"))
+        grad.setColorAt(0.0, colour.darker(190))
+        grad.setColorAt(1.0, colour.darker(320))
     p.setPen(Qt.NoPen)
     p.setBrush(grad)
     p.drawPath(body)
-    # paper ribs
+
+    # The bamboo frame shows through the silk as curved ribs.
     p.save()
     p.setClipPath(body)
-    rib = QColor(90, 20, 18, 120) if lit else QColor(40, 10, 12, 140)
-    p.setPen(QPen(rib, 1.0))
-    for k in range(1, 8):
-        y = top + k * BODY_H / 8
-        path = QPainterPath(QPointF(-BODY_W / 2, y - 2))
-        path.quadTo(QPointF(0, y + 2), QPointF(BODY_W / 2, y - 2))
-        p.drawPath(path)
+    rib = colour.darker(170 if lit else 260)
+    rib.setAlpha(170)
+    p.setPen(QPen(rib, 1.1))
+    p.setBrush(Qt.NoBrush)
+    for fraction in (0.2, 0.5, 0.8):
+        p.drawPath(_silk_outline(fraction))
+    p.drawLine(QPointF(0, top), QPointF(0, bottom))
     p.restore()
 
-    # kanji in black ink
-    p.setFont(look.font("serif", 32, bold=True))
-    p.setPen(QColor("#240C0C") if lit else QColor(30, 8, 10, 170))
-    p.drawText(QRectF(-BODY_W / 2, top + 4, BODY_W, BODY_H - 8), Qt.AlignCenter, kanji)
-
-    # black caps with a gold rim
+    # Wooden caps with a gold band.
     p.setPen(Qt.NoPen)
-    for y in (CORD, top + BODY_H):
-        p.setBrush(QColor("#1E1618"))
-        p.drawRoundedRect(QRectF(-16, y, 32, CAP_H), 1.5, 1.5)
-        p.setBrush(look.with_alpha(look.GOLD, 0.8 if lit else 0.35))
-        p.drawRect(QRectF(-16, y + (CAP_H - 1 if y == CORD else 0), 32, 1))
+    for y in (CORD, bottom):
+        p.setBrush(QColor("#3A2414"))
+        p.drawRoundedRect(QRectF(-NECK - 4, y, 2 * NECK + 8, CAP_H), 2, 2)
+        p.setBrush(look.with_alpha(look.GOLD, 0.9 if lit else 0.35))
+        p.drawRect(QRectF(-NECK - 4, y + CAP_H / 2 - 0.6, 2 * NECK + 8, 1.2))
 
-    # tassel
-    tassel_top = top + BODY_H + CAP_H
-    p.setPen(QPen(QColor("#C73E3A") if lit else QColor("#5A2222"), 1.2))
-    for dx in (-3, -1, 1, 3):
-        p.drawLine(QPointF(dx * 0.6, tassel_top), QPointF(dx, tassel_top + TASSEL))
+    # Silk fringe and tassel.
+    tassel_top = bottom + CAP_H
+    thread = colour.lighter(115) if lit else colour.darker(250)
+    p.setPen(QPen(thread, 1.1))
+    for dx in range(-NECK, NECK + 1, 3):
+        p.drawLine(QPointF(dx * 0.9, tassel_top), QPointF(dx * 0.5, tassel_top + TASSEL * 0.45))
+    p.setPen(QPen(thread, 1.4))
+    for dx in (-1.5, 0, 1.5):
+        p.drawLine(QPointF(dx * 0.4, tassel_top), QPointF(dx, tassel_top + TASSEL))
     p.end()
     return pix
 
 
-def make_halo_pixmap(scale, radius=72):
+def make_halo_pixmap(silk, scale, radius=72):
+    """Soft glow behind a lit lantern, tinted with the lantern's silk colour."""
     pix = QPixmap(int(2 * radius * scale), int(2 * radius * scale))
     pix.setDevicePixelRatio(scale)
     pix.fill(Qt.transparent)
     p = QPainter(pix)
+    colour = QColor(silk).lighter(130)
     grad = QRadialGradient(QPointF(radius, radius), radius)
-    grad.setColorAt(0.0, QColor(255, 170, 90, 150))
-    grad.setColorAt(0.35, QColor(255, 120, 60, 70))
-    grad.setColorAt(1.0, QColor(255, 100, 50, 0))
+    grad.setColorAt(0.0, QColor(255, 220, 160, 150))
+    grad.setColorAt(0.35, look.with_alpha(colour, 0.3))
+    grad.setColorAt(1.0, look.with_alpha(colour, 0.0))
     p.setPen(Qt.NoPen)
     p.setBrush(grad)
     p.drawEllipse(QRectF(0, 0, 2 * radius, 2 * radius))
@@ -204,9 +187,9 @@ class LanternRow:
         if scale == self.scale:
             return
         self.scale = scale
-        self.lit = [make_lantern_pixmap(t.kanji, True, scale) for t in self.menu]
-        self.unlit = [make_lantern_pixmap(t.kanji, False, scale) for t in self.menu]
-        self.halo = make_halo_pixmap(scale)
+        self.lit = [make_lantern_pixmap(t.silk, True, scale) for t in self.menu]
+        self.unlit = [make_lantern_pixmap(t.silk, False, scale) for t in self.menu]
+        self.halo = [make_halo_pixmap(t.silk, scale) for t in self.menu]
 
     def ease_towards(self, targets, dt, rate=2.5):
         for i, target in enumerate(targets):
@@ -224,8 +207,9 @@ class LanternRow:
             p.rotate(angle)
             if g > 0.02:
                 p.setOpacity(g * 0.9)
-                r = self.halo.width() / self.halo.devicePixelRatio() / 2
-                p.drawPixmap(QPointF(-r, BODY_CY - r), self.halo)
+                halo = self.halo[i]
+                r = halo.width() / halo.devicePixelRatio() / 2
+                p.drawPixmap(QPointF(-r, BODY_CY - r), halo)
             w = self.lit[i].width() / self.lit[i].devicePixelRatio()
             p.setOpacity(1.0)
             p.drawPixmap(QPointF(-w / 2, 0), self.unlit[i])
@@ -235,10 +219,13 @@ class LanternRow:
             p.restore()
             if show_labels:
                 p.setOpacity(1.0)
-                p.setFont(look.font("sans", 12, bold=g > 0.9))
-                rect = QRectF(cx - COLUMN_W / 2, label_y(i), COLUMN_W, 16)
-                p.setPen(QColor(8, 6, 16, 200))                    # shadow keeps it readable over the art
-                p.drawText(rect.translated(1, 1), Qt.AlignHCenter | Qt.AlignTop, tea.name)
-                p.setPen(look.with_alpha(look.PAPER, 0.7 + 0.3 * g))
-                p.drawText(rect, Qt.AlignHCenter | Qt.AlignTop, tea.name)
+                label_f = look.font("sans", 12, bold=g > 0.9)
+                p.setFont(label_f)
+                text_w = QFontMetricsF(label_f).horizontalAdvance(tea.name)
+                pill = QRectF(cx - text_w / 2 - 8, label_y(i) - 1, text_w + 16, 19)
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(16, 10, 24, 175))
+                p.drawRoundedRect(pill, 9.5, 9.5)
+                p.setPen(look.with_alpha(look.PAPER, 0.75 + 0.25 * g))
+                p.drawText(pill, Qt.AlignCenter, tea.name)
         p.setOpacity(1.0)

@@ -49,12 +49,12 @@ def test_cup_targets_per_step():
     assert cup.targets()[1] == FILL
 
 
-def test_step_labels_are_bilingual():
+def test_step_label_is_the_step_name():
     cup = CupAnimation()
     cup.on_step("Dispensing cup")
-    assert cup.label == "Dispensing cup / カップを用意しています"
-    cup.on_step("Pouring drink")
-    assert cup.label == "Pouring drink / 注いでいます"
+    assert cup.label == "Dispensing cup"
+    cup.on_step("Payment")
+    assert cup.label == "Dispensing cup"
 
 
 def test_idle_cycle_lights_one_lantern_at_a_time():
@@ -88,5 +88,6 @@ def test_menu_has_one_tea_per_pump():
     from pins import MCP_PUMPS
     assert len(MENU) == len(MCP_PUMPS) == 3
     for tea in MENU:
-        assert tea.kanji and tea.name and tea.blurb
-        assert tea.tea.startswith("#") and tea.glow.startswith("#")
+        assert tea.icon in ("phin", "leaf", "bean")
+        assert tea.name and tea.local and tea.blurb
+        assert all(c.startswith("#") for c in (tea.tea, tea.glow, tea.silk))

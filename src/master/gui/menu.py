@@ -2,24 +2,31 @@
 
 The order matters: the first drink is drink 1 (pump 1), the second pump 2, the third pump 3.
 
-tea:  cup liquid colour
-glow: lighter accent for the dusk sky (counter ring, straw, firework)
+icon:  picture in the drink's badge ("phin", "leaf" or "bean", drawn in gui/icons.py)
+local: the drink's Vietnamese name, shown small under the English one
+tea:   cup liquid colour
+glow:  lighter accent (badge ring, straw, fireworks)
+silk:  colour of the drink's silk lantern
 """
 from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
 class Tea:
-    kanji: str
+    icon: str
     name: str
-    jp: str
+    local: str
     tea: str
     glow: str
+    silk: str
     blurb: str
 
 
 MENU = [
-    Tea("珈", "Vietnamese Coffee", "ベトナムコーヒー", "#6B4330", "#E0A86E", "Strong coffee with sweet milk"),
-    Tea("香", "Pandan Milk Tea", "パンダンミルクティー", "#A9C47F", "#CDEB8F", "Fragrant pandan leaf and milk"),
-    Tea("豆", "Red Bean Milk Tea", "小豆ミルクティー", "#B98A84", "#F0A8A0", "Sweet azuki beans, creamy tea"),
+    Tea("phin", "Vietnamese Coffee", "Cà phê sữa", "#5C3A24", "#F0B060", "#E8862A",
+        "Strong drip coffee with sweet milk"),
+    Tea("leaf", "Pandan Milk Tea", "Trà sữa lá dứa", "#B5CF8A", "#CDEB8F", "#3E9B57",
+        "Fragrant pandan leaf and milk"),
+    Tea("bean", "Red Bean Milk Tea", "Trà sữa đậu đỏ", "#C9958C", "#F4A8A0", "#C8323C",
+        "Sweet red beans, creamy tea"),
 ]
