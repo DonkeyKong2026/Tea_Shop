@@ -115,8 +115,11 @@ LCD_25     display      PI 25      LCD reset
 6. Walk up 5 times during the idle loop: each should wake within about 1 s. If not,
    lower the idle frame rate in `gui/scene.py` (`IDLE_FPS`) or set `MAX_EMBERS = 0`.
 
-The GUI is one 480×320 scene (`gui/scene.py`), capped at 12 fps (8 fps on the idle,
-pay and error screens). In `--sim` it is shown at ×2. The look is a Hội An evening:
+The GUI is one 480×320 scene (`gui/scene.py`), capped at 12 fps on the Pi (8 fps on
+the idle, pay and error screens), because the SPI screen can't show more and the range
+finder needs the CPU. `--sim` runs at 40 fps (`SIM_FPS` in `main.py`) and is shown at ×2.
+Each lantern carries its drink's emblem and sways like a breeze; they are pre-rendered
+at twice the screen resolution and rotated with smoothing so their edges don't flicker. The look is a Hội An evening:
 silk lanterns in each drink's colour (`gui/lanterns.py`), ochre shophouses, and a café
 counter faced with cement tiles, all drawn in code. The drink badges are drawn in
 `gui/icons.py`; the cup (`cup.png`) and the sleeping cat are images in `gui/assets/`.

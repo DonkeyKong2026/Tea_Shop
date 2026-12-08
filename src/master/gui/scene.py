@@ -20,8 +20,11 @@ from gui.icons import draw_icon
 from gui.lanterns import LanternRow, idle_glow, idle_lit, lantern_at, select_kick, wire_y
 from gui.screens import Screen
 
-IDLE_FPS = 8          # idle, pay and error screens (protects the range finder timing)
-ACTIVE_FPS = 12       # welcome, menu, making, ready (the SPI screen can't show more)
+# Frame rates on the Pi. The 3.5-inch SPI screen can't show much more than 12 fps,
+# and drawing less often on the idle and pay screens leaves the CPU free to time
+# the range finder's echoes accurately. --sim passes its own, higher rates.
+IDLE_FPS = 8          # idle, pay and error screens
+ACTIVE_FPS = 12       # welcome, menu, making, ready
 
 COUNTER_TOP = 214     # things stand on the counter at this height
 BREW_RECT = QRectF(338, 244, 126, 52)
@@ -37,8 +40,9 @@ FIREWORK_TIMES = [0.0, 0.7, 1.5, 2.3, 3.1, 3.9]
 FIREWORK_SPOTS = [(240, 72), (120, 88), (360, 80), (240, 96), (120, 64), (360, 100)]   # gaps between lanterns
 
 
-def fps_for(screen):
-    return ACTIVE_FPS if screen in (Screen.WELCOME, Screen.MENU, Screen.MAKING, Screen.READY) else IDLE_FPS
+def fps_for(screen, active_fps=ACTIVE_FPS, idle_fps=IDLE_FPS):
+    """Frame rate for a screen: full rate while something is moving, lower while waiting."""
+    return active_fps if screen in (Screen.WELCOME, Screen.MENU, Screen.MAKING, Screen.READY) else idle_fps
 
 
 class NightMarketScene(QWidget):
@@ -49,9 +53,10 @@ class NightMarketScene(QWidget):
     cancel_clicked = Signal()        # pay: Cancel
     reset_clicked = Signal()
 
-    def __init__(self, menu, parent=None):
+    def __init__(self, menu, fps=(ACTIVE_FPS, IDLE_FPS), parent=None):
         super().__init__(parent)
         self.menu = menu
+        self.active_fps, self.idle_fps = fps
         self.screen = Screen.SLEEP
         self.selected = None
         self.select_time = None
@@ -74,8 +79,9 @@ class NightMarketScene(QWidget):
         self.setMinimumSize(look.WIDTH, look.HEIGHT)
         self.setAttribute(Qt.WA_OpaquePaintEvent)
         self.timer = QTimer(self)
+        self.timer.setTimerType(Qt.PreciseTimer)
         self.timer.timeout.connect(self.tick)
-        self.timer.start(1000 // IDLE_FPS)
+        self.timer.start(1000 // self.idle_fps)
 
     # ---- state from the window -------------------------------------------
     def now(self):
@@ -86,7 +92,7 @@ class NightMarketScene(QWidget):
             return
         self.screen = screen
         self.screen_since = self.now()
-        self.timer.setInterval(1000 // fps_for(screen))
+        self.timer.setInterval(1000 // fps_for(screen, self.active_fps, self.idle_fps))
         if screen is not Screen.MENU:
             self.selected = None
         if screen is Screen.READY:

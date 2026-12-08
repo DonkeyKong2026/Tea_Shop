@@ -10,6 +10,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
 
 from gui import look
+from gui.icons import draw_icon
 from gui.menu import MENU
 
 COLUMN_W = look.WIDTH / len(MENU)     # each lantern owns an equal column of the screen
@@ -17,6 +18,8 @@ COLUMN_W = look.WIDTH / len(MENU)     # each lantern owns an equal column of the
 CORD, CAP_H, BODY_W, BODY_H, NECK, TASSEL = 10, 6, 58, 70, 10, 18
 BODY_CY = CORD + CAP_H + BODY_H / 2                  # body centre below the hang point
 HANG_H = CORD + CAP_H + BODY_H + CAP_H + TASSEL     # hang point to tassel tip
+SUPERSAMPLE = 2           # lanterns are pre-rendered at twice the screen resolution so they stay crisp when rotated
+EMBLEM_SIZE = 30
 HIT_TOP, HIT_BOTTOM = 8, 168                         # lantern + label tap area (y)
 IDLE_PERIOD = 3.0         # seconds each lantern stays lit in the attract loop
 IDLE_FADE = 0.8           # fade-in / fade-out time inside that period
@@ -67,8 +70,13 @@ def idle_glow(t, period=IDLE_PERIOD, fade=IDLE_FADE):
 
 
 def sway_angle(i, t):
-    """Gentle sway in degrees; each lantern has its own period and phase."""
-    return 3.2 * math.sin(2 * math.pi * t / (3.4 + 0.45 * i) + 1.7 * i)
+    """Gentle sway in degrees, like a breeze: a slow swing plus a smaller, faster one.
+
+    Each lantern has its own periods and phase, so they never swing in step.
+    """
+    slow = 2.6 * math.sin(2 * math.pi * t / (3.6 + 0.5 * i) + 1.7 * i)
+    quick = 0.9 * math.sin(2 * math.pi * t / (1.9 + 0.23 * i) + 0.6 * i)
+    return slow + quick
 
 
 def select_kick(dt):
@@ -95,9 +103,25 @@ def _silk_outline(half_width_scale=1.0):
     return path
 
 
-def make_lantern_pixmap(silk, lit, scale):
+def make_emblem_pixmap(icon, colour, scale):
+    """The drink's icon as a one-colour silhouette, as if painted on the silk."""
+    size = EMBLEM_SIZE
+    pix = QPixmap(int(size * scale), int(size * scale))
+    pix.setDevicePixelRatio(scale)
+    pix.fill(Qt.transparent)
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.Antialiasing)
+    draw_icon(p, icon, size / 2, size / 2, size)
+    p.setCompositionMode(QPainter.CompositionMode_SourceIn)
+    p.fillRect(QRectF(0, 0, size, size), colour)
+    p.end()
+    return pix
+
+
+def make_lantern_pixmap(silk, icon, lit, scale):
     """One lantern hanging from (0, 0), pre-rendered so each frame only blits and rotates."""
     w, h = BODY_W + 10, HANG_H + 2
+    scale *= SUPERSAMPLE
     pix = QPixmap(int(w * scale), int(h * scale))
     pix.setDevicePixelRatio(scale)
     pix.fill(Qt.transparent)
@@ -135,6 +159,16 @@ def make_lantern_pixmap(silk, lit, scale):
         p.drawPath(_silk_outline(fraction))
     p.drawLine(QPointF(0, top), QPointF(0, bottom))
     p.restore()
+
+    # The drink's emblem on a pale disc in the middle of the silk.
+    centre = QPointF(0, top + BODY_H * 0.5)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(255, 244, 214, 150) if lit else QColor(255, 244, 214, 28))
+    p.drawEllipse(centre, EMBLEM_SIZE * 0.62, EMBLEM_SIZE * 0.62)
+    ink = colour.darker(300)
+    ink.setAlpha(235 if lit else 120)
+    emblem = make_emblem_pixmap(icon, ink, scale)
+    p.drawPixmap(QPointF(centre.x() - EMBLEM_SIZE / 2, centre.y() - EMBLEM_SIZE / 2), emblem)
 
     # Wooden caps with a gold band.
     p.setPen(Qt.NoPen)
@@ -187,34 +221,41 @@ class LanternRow:
         if scale == self.scale:
             return
         self.scale = scale
-        self.lit = [make_lantern_pixmap(t.silk, True, scale) for t in self.menu]
-        self.unlit = [make_lantern_pixmap(t.silk, False, scale) for t in self.menu]
+        self.lit = [make_lantern_pixmap(t.silk, t.icon, True, scale) for t in self.menu]
+        self.unlit = [make_lantern_pixmap(t.silk, t.icon, False, scale) for t in self.menu]
         self.halo = [make_halo_pixmap(t.silk, scale) for t in self.menu]
 
-    def ease_towards(self, targets, dt, rate=2.5):
+    def ease_towards(self, targets, dt, rate=5.0):
+        """Move each glow towards its target, fast at first and slowing as it arrives."""
+        blend = 1 - math.exp(-rate * dt)
         for i, target in enumerate(targets):
-            g = self.glow[i]
-            step = rate * dt
-            self.glow[i] = min(target, g + step) if target > g else max(target, g - step)
+            g = self.glow[i] + (target - self.glow[i]) * blend
+            self.glow[i] = target if abs(target - g) < 0.002 else g
 
     def draw(self, p, t, kicks, show_labels):
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
         for i, tea in enumerate(self.menu):
             cx = column_centre(i)
             g = self.glow[i]
             angle = sway_angle(i, t) + kicks[i]
-            p.save()
-            p.translate(cx, wire_y(cx))
-            p.rotate(angle)
+            hang_y = wire_y(cx)
             if g > 0.02:
-                p.setOpacity(g * 0.9)
+                # The halo is round, so it only needs moving with the swing, not rotating.
+                radians = math.radians(angle)
                 halo = self.halo[i]
                 r = halo.width() / halo.devicePixelRatio() / 2
-                p.drawPixmap(QPointF(-r, BODY_CY - r), halo)
+                p.setOpacity(g * 0.9)
+                p.drawPixmap(QPointF(cx - BODY_CY * math.sin(radians) - r,
+                                     hang_y + BODY_CY * math.cos(radians) - r), halo)
+            p.save()
+            p.translate(cx, hang_y)
+            p.rotate(angle)
             w = self.lit[i].width() / self.lit[i].devicePixelRatio()
-            p.setOpacity(1.0)
-            p.drawPixmap(QPointF(-w / 2, 0), self.unlit[i])
+            if g < 0.98:
+                p.setOpacity(1.0)
+                p.drawPixmap(QPointF(-w / 2, 0), self.unlit[i])
             if g > 0.02:
-                p.setOpacity(g)
+                p.setOpacity(g if g < 0.98 else 1.0)
                 p.drawPixmap(QPointF(-w / 2, 0), self.lit[i])
             p.restore()
             if show_labels:

@@ -23,7 +23,7 @@ READY_SECONDS = 5
 
 
 class BobaWindow(QWidget):
-    def __init__(self, bridge, submit, cancel_payment, drinks, screen_on_cmd=None, keys=None):
+    def __init__(self, bridge, submit, cancel_payment, drinks, screen_on_cmd=None, keys=None, fps=None):
         super().__init__()
         self.submit = submit
         self.cancel_payment = cancel_payment
@@ -43,7 +43,7 @@ class BobaWindow(QWidget):
 
         self.setWindowTitle("Tea Shop")
         self.setStyleSheet("background: black;")
-        self.scene = NightMarketScene(self.drinks)
+        self.scene = NightMarketScene(self.drinks, fps) if fps else NightMarketScene(self.drinks)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.scene)

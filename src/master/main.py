@@ -25,6 +25,7 @@ DRINKS = MENU          # drink 1-3 (pumps 1-3, in this order) live in gui/menu.p
 # Example (Raspberry Pi OS Bookworm): ["wlr-randr", "--output", "HDMI-A-1", "--on"]
 SCREEN_ON_CMD = None
 SIM_SCALE = 2          # --sim shows the 480x320 screen at x2
+SIM_FPS = (40, 30)     # --sim frame rates (active, idle): steady 25 ms frames look smoother than an uneven 60 fps
 
 WAKE_DISTANCE_M = 0.50     # someone this close wakes the screen
 TAP_DISTANCE_M = 0.05      # a card this close counts as paying
@@ -180,7 +181,8 @@ def build_app(sim):
         keys[Qt.Key_P] = machine.wake_sensor.toggle_person
         keys[Qt.Key_T] = machine.card_sensor.tap
 
-    window = BobaWindow(bridge, sequence_thread.submit, card.cancel, DRINKS, SCREEN_ON_CMD, keys)
+    window = BobaWindow(bridge, sequence_thread.submit, card.cancel, DRINKS, SCREEN_ON_CMD, keys,
+                        fps=SIM_FPS if sim else None)
     for thread in threads:
         thread.start()
     return App(app, window, machine, card, threads, heartbeat)
