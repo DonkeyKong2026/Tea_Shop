@@ -10,6 +10,8 @@ OLATB = 0x15
 
 
 class Mcp23017:
+    """The extender's 16 pins, all outputs, starting low. Keeps a copy of their levels."""
+
     def __init__(self, bus, addr):
         self.bus = bus
         self.addr = addr
@@ -29,10 +31,21 @@ class Mcp23017:
         else:
             self.bus.write_byte(self.addr, OLATB, (self.latch >> 8) & 0xFF)
 
-    def write_bank_b(self, value):
-        """Set all eight GPB pins at once (bit 0 = GPB0), in one I2C write."""
-        self.latch = (self.latch & 0x00FF) | ((value & 0xFF) << 8)
-        self.bus.write_byte(self.addr, OLATB, value & 0xFF)
+    def write_pins(self, pins, levels):
+        """Set several pins together, leaving the others as they are.
+
+        One I2C write per bank the pins are in, so a motor's four driver inputs
+        change at the same moment.
+        """
+        for pin, level in zip(pins, levels):
+            if level:
+                self.latch |= 1 << pin
+            else:
+                self.latch &= ~(1 << pin)
+        if any(pin < 8 for pin in pins):
+            self.bus.write_byte(self.addr, OLATA, self.latch & 0xFF)
+        if any(pin >= 8 for pin in pins):
+            self.bus.write_byte(self.addr, OLATB, (self.latch >> 8) & 0xFF)
 
     def all_off(self):
         self.latch = 0

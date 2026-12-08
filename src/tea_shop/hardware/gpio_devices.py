@@ -8,6 +8,10 @@ import time
 
 import RPi.GPIO as GPIO
 
+from hardware.drv8833 import OFF, coil_levels
+
+HOLD_BEFORE_MOVE_S = 0.05
+
 
 def setup():
     GPIO.setwarnings(False)
@@ -19,61 +23,45 @@ def cleanup():
 
 
 class Stepper:
-    """NEMA 17 turntable through a DRV8833, full steps"""
+    """A stepper on a DRV8833 driven by four Pi pins, in full steps. Used for the turntable and the cup screw.
 
-    # One row per full step: (AIN1, AIN2, BIN1, BIN2)
-    SEQUENCE = [(1, 0, 1, 0),   # A+ B+
-                (0, 1, 1, 0),   # A- B+
-                (0, 1, 0, 1),   # A- B-
-                (1, 0, 0, 1)]   # A+ B-
+    Each move turns `steps` full steps (200 per motor revolution), then lets
+    the coils go so the motor and driver don't heat up while waiting. Set
+    `reversed` if the motor turns the wrong way.
+    """
 
-    def __init__(self, pins, steps=50, rpm=30, steps_per_rev=200):
+    def __init__(self, pins, steps, step_delay_s, reversed=False):
         self.pins = pins
-        self.steps = steps                        # 50 full steps = 90 degrees
-        self.delay = 60 / (steps_per_rev * rpm)   # seconds per step
-        self.state = 0
+        self.steps = steps
+        self.step_delay_s = step_delay_s
+        self.direction = -1 if reversed else 1
+        self.phase = 0
         for pin in pins:
             GPIO.setup(pin, GPIO.OUT, initial=GPIO.LOW)
 
-    def _set_coils(self, row):
-        for pin, value in zip(self.pins, row):
+    def _set_coils(self, levels):
+        """Put IN1-IN4 at these levels."""
+        for pin, value in zip(self.pins, levels):
             GPIO.output(pin, value)
 
-    def rotate_quarter(self):
-        self._set_coils(self.SEQUENCE[self.state])   # hold the current position first
-        time.sleep(0.05)
+    def move(self):
+        """Turn the configured number of steps, then release the coils."""
+        self._set_coils(coil_levels(self.phase))
+        time.sleep(HOLD_BEFORE_MOVE_S)
         for _ in range(self.steps):
-            self.state = (self.state + 1) % 4
-            self._set_coils(self.SEQUENCE[self.state])
-            time.sleep(self.delay)
+            self.phase += self.direction
+            self._set_coils(coil_levels(self.phase))
+            time.sleep(self.step_delay_s)
         self.release()
         return True
 
+    def rotate_quarter(self):
+        """Turn the turntable one station on (steps must be set to a quarter turn)."""
+        return self.move()
+
     def release(self):
-        self._set_coils((0, 0, 0, 0))
-
-
-class StepDirStepper:
-    """A stepper on a STEP/DIR driver (DRV8825 or A4988), used for the cup screw."""
-
-    def __init__(self, step_pin, dir_pin, steps, step_delay_s=0.002, forward=True):
-        self.step_pin = step_pin
-        self.dir_pin = dir_pin
-        self.steps = steps
-        self.step_delay_s = step_delay_s
-        self.forward = forward
-        GPIO.setup(step_pin, GPIO.OUT, initial=GPIO.LOW)
-        GPIO.setup(dir_pin, GPIO.OUT, initial=GPIO.LOW)
-
-    def move(self):
-        """Turn the configured number of steps in the forward direction."""
-        GPIO.output(self.dir_pin, GPIO.HIGH if self.forward else GPIO.LOW)
-        for _ in range(self.steps):
-            GPIO.output(self.step_pin, GPIO.HIGH)
-            time.sleep(self.step_delay_s / 2)
-            GPIO.output(self.step_pin, GPIO.LOW)
-            time.sleep(self.step_delay_s / 2)
-        return True
+        """Switch both coils off."""
+        self._set_coils(OFF)
 
 
 class DistanceSensor:

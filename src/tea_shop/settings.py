@@ -15,9 +15,19 @@ TAP_DISTANCE_M = 0.05
 TAP_READINGS = 3
 PAY_TIMEOUT_S = 60.0
 
-# Cup screw
+# Steppers. All are on DRV8833 drivers in full steps (200 per motor revolution).
+# If a motor turns the wrong way, set its REVERSED value to True.
+TURNTABLE_STEPS = 50
+TURNTABLE_STEP_DELAY_S = 0.01
+TURNTABLE_REVERSED = False
+
 SCREW_STEPS = 400
-SCREW_STEP_DELAY_S = 0.002
+SCREW_STEP_DELAY_S = 0.005
+SCREW_REVERSED = False
+
+# Base (yaw), shoulder, elbow. Not reversed means: base turns left seen from
+# above, shoulder and elbow lift, when their angle increases.
+ARM_REVERSED = (False, False, False)
 
 # Pumps
 PUMP_SECONDS = 3.0

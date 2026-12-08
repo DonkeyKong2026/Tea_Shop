@@ -9,7 +9,7 @@ import settings
 from hardware.arm import Arm, plan_paths
 from hardware.i2c_bus import I2cBus
 from hardware.mcp23017 import Mcp23017
-from pins import ARM_SERVO, MCP23017_ADDR, MCP_ARM_DIR, MCP_ARM_STEP
+from pins import ARM_SERVO, MCP23017_ADDR, MCP_ARM_ELBOW, MCP_ARM_SHOULDER, MCP_ARM_YAW
 
 
 def main():
@@ -19,8 +19,8 @@ def main():
         print(f"{name} ends at: base {end[0]:.1f}, shoulder {end[1]:.1f}, forearm {end[2]:.1f}")
     GPIO.setmode(GPIO.BCM)
     mcp = Mcp23017(I2cBus(), MCP23017_ADDR)
-    arm = Arm(mcp, ARM_SERVO, MCP_ARM_STEP, MCP_ARM_DIR, settings.ARM_PICKUP_MM, settings.ARM_STAND_MM,
-              settings.ARM_MOVE_S, settings.ARM_CARRY_S)
+    arm = Arm(mcp, ARM_SERVO, (MCP_ARM_YAW, MCP_ARM_SHOULDER, MCP_ARM_ELBOW), settings.ARM_REVERSED,
+              settings.ARM_PICKUP_MM, settings.ARM_STAND_MM, settings.ARM_MOVE_S, settings.ARM_CARRY_S)
     try:
         input("Put a cup at the pickup point, then press Enter")
         arm.move()

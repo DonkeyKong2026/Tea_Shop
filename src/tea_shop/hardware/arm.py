@@ -8,26 +8,28 @@ minimum-jerk profile), so the cup is not jolted.
 The arm must be in its START pose when the program starts: it counts steps
 from there and has no limit switches.
 
-Wiring:
+Wiring: each joint's stepper is on its own DRV8833, whose IN1-IN4 come from
+the MCP23017 (see pins.py):
 
-    Base driver      STEP  GPB0 (chip pin 1)   DIR  GPB3 (chip pin 4)
-    Shoulder driver  STEP  GPB1 (chip pin 2)   DIR  GPB4 (chip pin 5)
-    Elbow driver     STEP  GPB2 (chip pin 3)   DIR  GPB5 (chip pin 6)
-    Claw servo       signal GPIO 12 (Pi header pin 32). The extender has no
-                     PWM, so the servo has to be on the Pi.
+    Base (yaw)  GPA0-GPA3 (chip pins 21-24)
+    Shoulder    GPA4-GPA7 (chip pins 25-28)
+    Elbow       GPB0-GPB3 (chip pins 1-4)
+    Claw servo  signal GPIO 12 (Pi header pin 32). The extender has no PWM,
+                so the servo has to be on the Pi.
 
-DRV8825 drivers: M2 to 3.3 V with M0 and M1 to ground for 1/16 stepping,
-RESET and SLEEP to 3.3 V, and the driver ground tied to a Pi ground.
-Servo: power from 5 V, ground shared with the Pi.
+The motors run in full steps (200 per motor revolution). Their coils are
+powered for the whole delivery and released when the arm is home again.
 
-The pickup and stand positions, move times and pins are passed in (main.py
-takes them from settings.py and pins.py). The arm's own shape (link lengths,
-gearing, joint limits) is fixed here.
+The pickup and stand positions, move times, pins and each joint's direction
+are passed in (main.py takes them from settings.py and pins.py). The arm's own
+shape (link lengths, gearing, joint limits) is fixed here.
 
 Test the arm on its own from src/tea_shop:  python3 arm_test.py
 """
 import math
 import time
+
+from hardware.drv8833 import coil_levels
 
 CUP_H = 75
 LIFT = 30
@@ -41,8 +43,9 @@ SIDE_OFFSET = 15
 CUP_AHEAD_OF_W = 60
 RIM_BELOW_W = 76.2
 
-FIRST_BANK_B_PIN = 8
-STEPS_PER_DEG = [3 * 3200 / 360, 4 * 3200 / 360, 4 * 3200 / 360]
+FULL_STEPS_PER_REV = 200
+GEAR_RATIOS = [3, 4, 4]
+STEPS_PER_DEG = [ratio * FULL_STEPS_PER_REV / 360 for ratio in GEAR_RATIOS]
 
 GRIP_CLOSED = 0
 GRIP_OPEN = 25
@@ -128,36 +131,53 @@ def plan_paths(pickup_mm, stand_mm):
 
 
 class Arm:
-    """Drives the three joint steppers through the MCP23017 and the claw servo on the Pi."""
+    """Drives the three joint steppers through their DRV8833s on the MCP23017, and the claw servo on the Pi.
 
-    def __init__(self, mcp, servo_pin, step_pins, dir_pins, pickup_mm, stand_mm, move_s, carry_s):
-        """step_pins and dir_pins are MCP23017 pin numbers (8-15 = GPB0-GPB7) for base, shoulder, elbow."""
+    A positive change in a joint angle turns that motor forwards through the
+    coil sequence; `reversed_joints` flips any joint whose motor is wired the
+    other way round. Angles follow arm_angles: base positive = to the left
+    seen from above, shoulder and forearm positive = up.
+    """
+
+    def __init__(self, mcp, servo_pin, joint_pins, reversed_joints, pickup_mm, stand_mm, move_s, carry_s):
+        """joint_pins: base, shoulder, elbow, each the four MCP23017 pins on IN1-IN4 of its DRV8833."""
         import RPi.GPIO as GPIO
 
         self.paths = plan_paths(pickup_mm, stand_mm)
         self.mcp = mcp
-        self.step_bits = [pin - FIRST_BANK_B_PIN for pin in step_pins]
-        self.dir_bits = [pin - FIRST_BANK_B_PIN for pin in dir_pins]
+        self.joint_pins = [tuple(pins) for pins in joint_pins]
+        self.directions = [-1 if flipped else 1 for flipped in reversed_joints]
         self.move_s = move_s
         self.carry_s = carry_s
         GPIO.setup(servo_pin, GPIO.OUT)
         self.servo = GPIO.PWM(servo_pin, 50)
         self.servo.start(self._duty(GRIP_CLOSED))
-        self.steps = [round(-START[i] * STEPS_PER_DEG[i]) for i in range(3)]
+        self.steps = [round(START[i] * STEPS_PER_DEG[i]) for i in range(3)]
+        self.phases = [0, 0, 0]
 
     def move(self):
         """Pick the cup up at the pickup point, set it down on the stand, and return home."""
-        self._set_grip(GRIP_OPEN)
-        self._follow(self.paths["to_pickup"], self.move_s)
-        self._set_grip(GRIP_CLOSED)
-        self._follow(self.paths["carry"], self.carry_s)
-        self._set_grip(GRIP_OPEN)
-        self._follow(self.paths["to_home"], self.move_s)
-        self._set_grip(GRIP_CLOSED)
+        try:
+            self._hold()
+            self._set_grip(GRIP_OPEN)
+            self._follow(self.paths["to_pickup"], self.move_s)
+            self._set_grip(GRIP_CLOSED)
+            self._follow(self.paths["carry"], self.carry_s)
+            self._set_grip(GRIP_OPEN)
+            self._follow(self.paths["to_home"], self.move_s)
+            self._set_grip(GRIP_CLOSED)
+        finally:
+            self.release()
         return True
 
+    def release(self):
+        """Switch every joint's coils off."""
+        pins = [pin for joint in self.joint_pins for pin in joint]
+        self.mcp.write_pins(pins, [0] * len(pins))
+
     def stop(self):
-        """Stop the servo signal."""
+        """Release the joints and stop the servo signal."""
+        self.release()
         self.servo.stop()
 
     @staticmethod
@@ -170,6 +190,14 @@ class Arm:
         self.servo.ChangeDutyCycle(self._duty(angle))
         time.sleep(0.5)
 
+    def _hold(self):
+        """Power every joint's coils at its current phase, so the arm is held before it moves."""
+        pins, levels = [], []
+        for i, joint in enumerate(self.joint_pins):
+            pins.extend(joint)
+            levels.extend(coil_levels(self.phases[i]))
+        self.mcp.write_pins(pins, levels)
+
     def _follow(self, points, seconds):
         """Step through a planned path, spending `seconds` on it in total."""
         for target in points[1:]:
@@ -178,29 +206,26 @@ class Arm:
     def _move_to(self, target, seconds):
         """Move all three joints to `target` angles together, finishing in `seconds`."""
         moves = []
-        dirs = 0
+        signs = []
         for i in range(3):
-            # The joints turn opposite to their motors.
-            new_steps = round(-target[i] * STEPS_PER_DEG[i])
+            new_steps = round(target[i] * STEPS_PER_DEG[i])
             n = new_steps - self.steps[i]
             self.steps[i] = new_steps
-            if n > 0:
-                dirs |= 1 << self.dir_bits[i]
             moves.append(abs(n))
-        self.mcp.write_bank_b(dirs)
+            signs.append((1 if n > 0 else -1) * self.directions[i])
 
         total = max(moves)
         start = time.perf_counter()
         for k in range(total):
-            pulses = 0
+            pins, levels = [], []
             for i in range(3):
                 if (k + 1) * moves[i] // total > k * moves[i] // total:
-                    pulses |= 1 << self.step_bits[i]
-            self.mcp.write_bank_b(dirs | pulses)
-            self.mcp.write_bank_b(dirs)
+                    self.phases[i] += signs[i]
+                    pins.extend(self.joint_pins[i])
+                    levels.extend(coil_levels(self.phases[i]))
+            self.mcp.write_pins(pins, levels)
             wait = start + (k + 1) * seconds / total - time.perf_counter()
             if wait > 0:
                 time.sleep(wait)
         if total == 0:
             time.sleep(seconds)
-

@@ -42,7 +42,9 @@ Every value to tune is in `settings.py`; every pin is in `pins.py`.
 | Wake and card-tap distances | `WAKE_DISTANCE_M`, `TAP_DISTANCE_M` | 0.50 m, 0.05 m |
 | Wake and tap readings needed, sleep delay | `WAKE_READINGS`, `TAP_READINGS`, `SLEEP_AFTER_S` | 5, 3, 60 s |
 | Payment timeout | `PAY_TIMEOUT_S` | 60 s |
-| Cup screw turn for one cup | `SCREW_STEPS`, `SCREW_STEP_DELAY_S` | 400 steps, 2 ms |
+| Cup screw turn for one cup | `SCREW_STEPS`, `SCREW_STEP_DELAY_S` | 400 full steps, 5 ms |
+| Turntable quarter turn | `TURNTABLE_STEPS`, `TURNTABLE_STEP_DELAY_S` | 50 full steps, 10 ms |
+| Motor directions | `TURNTABLE_REVERSED`, `SCREW_REVERSED`, `ARM_REVERSED` | not reversed |
 | Drink and milk amounts | `PUMP_SECONDS`, `MILK_SECONDS` | 3 s, 2 s |
 | Pickup (turntable) and stand positions | `ARM_PICKUP_MM`, `ARM_STAND_MM` | (300, -50, 50), (300, 50, 50) mm |
 | Arm move times | `ARM_MOVE_S`, `ARM_CARRY_S` | 4 s, 6 s |
@@ -62,12 +64,15 @@ The 3.5-inch SPI touchscreen sits on the 40-pin header and uses GPIO 7–11 (SPI
 through a stacking header / pin extender.
 
 - Range finder (HC-SR04): TRIG **GPIO 5**, ECHO **GPIO 6** through a voltage divider.
-- Turntable (DRV8833): AIN1 23, AIN2 27, BIN1 22, BIN2 26.
-- Cup screw (STEP/DIR driver such as a DRV8825 or A4988): STEP **GPIO 20**, DIR **GPIO 21**.
-- Arm claw servo: **GPIO 12**.
-- MCP23017 on the I2C bus with A0–A2 to GND (address 0x20). Pumps 1-3 on **GPA0-GPA2**,
-  milk pump on **GPA3** (each through a MOSFET or relay board, never straight from the chip).
-  Arm DRV8825 STEP on GPB0-GPB2, DIR on GPB3-GPB5.
+- Every stepper is on a DRV8833 (IN1, IN2 = coil A; IN3, IN4 = coil B), run in full steps.
+  EEP to 3.3 V, ULT unconnected, VCC 9 V with a 100 µF capacitor.
+  - Turntable: IN1-IN4 on **GPIO 23, 27, 22, 26**.
+  - Cup screw: IN1-IN4 on **GPIO 20, 21, 16, 13**.
+  - Arm base (yaw): MCP23017 **GPA0-GPA3**; shoulder **GPA4-GPA7**; elbow **GPB0-GPB3**.
+- Arm claw servo (DS3225): **GPIO 12**.
+- MCP23017 on the I2C bus with A0–A2 to GND (address 0x20). Pumps 1-3 on **GPB4-GPB6**,
+  milk pump on **GPB7** (each through a MOSFET or relay board, never straight from the chip).
+- If a motor turns the wrong way, set its `*_REVERSED` value in `settings.py`.
 
 ## Pin table (`python3 pins.py`)
 
@@ -75,27 +80,35 @@ through a stacking header / pin extender.
 NAME       OWNER        LOCATION   PURPOSE
 SDA        i2c          PI 2       I2C data (MCP23017)
 SCL        i2c          PI 3       I2C clock (MCP23017)
-AIN1       stepper      PI 23      turntable coil A+
-AIN2       stepper      PI 27      turntable coil A-
-BIN1       stepper      PI 22      turntable coil B+
-BIN2       stepper      PI 26      turntable coil B-
 WAKE_TRIG  wake sensor  PI 5       HC-SR04 trigger (wake + card tap)
 WAKE_ECHO  wake sensor  PI 6       HC-SR04 echo (voltage divider!)
 SPARE_4    spare        PI 4       optional card-tap HC-SR04 trigger
 SPARE_19   spare        PI 19      optional card-tap HC-SR04 echo
-SCREW_STEP screw        PI 20      cup screw driver STEP
-SCREW_DIR  screw        PI 21      cup screw driver DIR
-ARM_SERVO  3-axis arm   PI 12      gripper servo
-PUMP_1     pumps        MCP GPA0   drink 1 pump enable
-PUMP_2     pumps        MCP GPA1   drink 2 pump enable
-PUMP_3     pumps        MCP GPA2   drink 3 pump enable
-MILK       pumps        MCP GPA3   milk pump enable
-ARM_STEP_B 3-axis arm   MCP GPB0   base DRV8825 STEP
-ARM_STEP_S 3-axis arm   MCP GPB1   shoulder DRV8825 STEP
-ARM_STEP_E 3-axis arm   MCP GPB2   elbow DRV8825 STEP
-ARM_DIR_B  3-axis arm   MCP GPB3   base DRV8825 DIR
-ARM_DIR_S  3-axis arm   MCP GPB4   shoulder DRV8825 DIR
-ARM_DIR_E  3-axis arm   MCP GPB5   elbow DRV8825 DIR
+ARM_SERVO  3-axis arm   PI 12      claw servo signal
+TT_IN1     turntable    PI 23      turntable DRV8833 IN1
+TT_IN2     turntable    PI 27      turntable DRV8833 IN2
+TT_IN3     turntable    PI 22      turntable DRV8833 IN3
+TT_IN4     turntable    PI 26      turntable DRV8833 IN4
+SCREW_IN1  screw        PI 20      cup screw DRV8833 IN1
+SCREW_IN2  screw        PI 21      cup screw DRV8833 IN2
+SCREW_IN3  screw        PI 16      cup screw DRV8833 IN3
+SCREW_IN4  screw        PI 13      cup screw DRV8833 IN4
+YAW_IN1    3-axis arm   MCP GPA0   base (yaw) DRV8833 IN1
+YAW_IN2    3-axis arm   MCP GPA1   base (yaw) DRV8833 IN2
+YAW_IN3    3-axis arm   MCP GPA2   base (yaw) DRV8833 IN3
+YAW_IN4    3-axis arm   MCP GPA3   base (yaw) DRV8833 IN4
+SHLD_IN1   3-axis arm   MCP GPA4   shoulder DRV8833 IN1
+SHLD_IN2   3-axis arm   MCP GPA5   shoulder DRV8833 IN2
+SHLD_IN3   3-axis arm   MCP GPA6   shoulder DRV8833 IN3
+SHLD_IN4   3-axis arm   MCP GPA7   shoulder DRV8833 IN4
+ELBW_IN1   3-axis arm   MCP GPB0   elbow DRV8833 IN1
+ELBW_IN2   3-axis arm   MCP GPB1   elbow DRV8833 IN2
+ELBW_IN3   3-axis arm   MCP GPB2   elbow DRV8833 IN3
+ELBW_IN4   3-axis arm   MCP GPB3   elbow DRV8833 IN4
+PUMP_1     pumps        MCP GPB4   drink 1 pump enable
+PUMP_2     pumps        MCP GPB5   drink 2 pump enable
+PUMP_3     pumps        MCP GPB6   drink 3 pump enable
+MILK       pumps        MCP GPB7   milk pump enable
 LCD_7      display      PI 7       SPI0 CE1 (touch chip select)
 LCD_8      display      PI 8       SPI0 CE0 (LCD chip select)
 LCD_9      display      PI 9       SPI0 MISO

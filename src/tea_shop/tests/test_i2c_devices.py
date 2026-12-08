@@ -30,14 +30,15 @@ def test_mcp23017_set_pin_writes_latch():
     assert (0x20, 0x14, 0) in fake.writes[-2:] and (0x20, 0x15, 0) in fake.writes[-2:]
 
 
-def test_mcp23017_bank_b_write_keeps_bank_a():
+def test_mcp23017_write_pins_changes_only_those_pins():
     fake = FakeSmbus()
     mcp = Mcp23017(I2cBus(bus=fake), 0x20)
-    mcp.set(0, True)
-    mcp.write_bank_b(0b101)
-    assert fake.writes[-1] == (0x20, 0x15, 0b101)
-    mcp.set(1, True)
-    assert fake.writes[-1] == (0x20, 0x14, 0b11)
+    mcp.set(12, True)
+    fake.writes.clear()
+    mcp.write_pins((8, 9, 10, 11), (1, 0, 1, 0))
+    assert fake.writes == [(0x20, 0x15, 0b00010101)]
+    mcp.write_pins((2, 3, 8), (1, 1, 0))
+    assert fake.writes[-2:] == [(0x20, 0x14, 0b1100), (0x20, 0x15, 0b00010100)]
 
 
 def test_mcp23017_output_is_a_switch():

@@ -36,12 +36,37 @@ def gpio(monkeypatch):
     return fake, devices
 
 
-def test_stepper_quarter_turn_returns_true_and_releases(gpio):
+def coil_history(fake, pins):
+    """Record the IN1-IN4 levels after every GPIO write to these pins."""
+    history = []
+    output = fake.output
+
+    def recording_output(pin, value):
+        output(pin, value)
+        if pin == pins[-1]:
+            history.append(tuple(fake.levels[p] for p in pins))
+
+    fake.output = recording_output
+    return history
+
+
+def test_stepper_walks_the_coil_sequence_then_releases(gpio):
     fake, devices = gpio
-    stepper = devices.Stepper((23, 27, 22, 26))
-    assert stepper.rotate_quarter() is True
-    assert all(fake.levels[p] == 0 for p in stepper.pins)
-    assert stepper.state == 50 % 4
+    from hardware.drv8833 import FULL_STEPS
+    pins = (23, 27, 22, 26)
+    history = coil_history(fake, pins)
+    assert devices.Stepper(pins, steps=5, step_delay_s=0).rotate_quarter() is True
+    assert history[:6] == [FULL_STEPS[k % 4] for k in range(6)]
+    assert history[-1] == (0, 0, 0, 0)
+
+
+def test_reversed_stepper_walks_backwards(gpio):
+    fake, devices = gpio
+    from hardware.drv8833 import FULL_STEPS
+    pins = (20, 21, 16, 13)
+    history = coil_history(fake, pins)
+    devices.Stepper(pins, steps=3, step_delay_s=0, reversed=True).move()
+    assert history[:4] == [FULL_STEPS[0], FULL_STEPS[3], FULL_STEPS[2], FULL_STEPS[1]]
 
 
 def test_distance_timeout_is_none(gpio):
@@ -49,12 +74,49 @@ def test_distance_timeout_is_none(gpio):
     assert devices.DistanceSensor(trig=5, echo=6).distance_m() is None
 
 
-def test_screw_steps_forward_and_ends_low(gpio):
-    fake, devices = gpio
-    pulses = []
-    output = fake.output
-    fake.output = lambda pin, value: (pulses.append(value) if pin == 20 else None, output(pin, value))
-    screw = devices.StepDirStepper(step_pin=20, dir_pin=21, steps=7)
-    assert screw.move() is True
-    assert pulses.count(1) == 7
-    assert fake.levels[21] == 1 and fake.levels[20] == 0
+class FakeMcp:
+    """Records the pin levels the arm writes to the extender."""
+
+    def __init__(self):
+        self.levels = {}
+        self.writes = []
+
+    def write_pins(self, pins, levels):
+        self.levels.update(zip(pins, levels))
+        self.writes.append(dict(zip(pins, levels)))
+
+
+ARM_PINS = ((0, 1, 2, 3), (4, 5, 6, 7), (8, 9, 10, 11))
+
+
+def make_arm(reversed_joints=(False, False, False)):
+    """An arm on a fake extender, with the machine's usual pickup and stand points."""
+    from hardware.arm import Arm
+    mcp = FakeMcp()
+    return Arm(mcp, 12, ARM_PINS, reversed_joints, (300, -50, 50), (300, 50, 50), 0, 0), mcp
+
+
+def test_arm_steps_the_base_coils_and_leaves_the_other_joints_alone(gpio):
+    from hardware.arm import START, STEPS_PER_DEG
+    from hardware.drv8833 import FULL_STEPS
+    arm, mcp = make_arm()
+    arm._move_to([START[0] + 3 / STEPS_PER_DEG[0], START[1], START[2]], 0)
+    assert [tuple(w[p] for p in ARM_PINS[0]) for w in mcp.writes] == [FULL_STEPS[1], FULL_STEPS[2], FULL_STEPS[3]]
+    assert all(set(w) == set(ARM_PINS[0]) for w in mcp.writes)
+
+
+def test_reversed_joint_steps_the_other_way(gpio):
+    from hardware.arm import START, STEPS_PER_DEG
+    from hardware.drv8833 import FULL_STEPS
+    arm, mcp = make_arm(reversed_joints=(False, True, False))
+    arm._move_to([START[0], START[1] + 2 / STEPS_PER_DEG[1], START[2]], 0)
+    assert [tuple(w[p] for p in ARM_PINS[1]) for w in mcp.writes] == [FULL_STEPS[3], FULL_STEPS[2]]
+
+
+def test_arm_releases_every_coil_after_a_delivery(gpio, monkeypatch):
+    from hardware import arm as arm_module
+    monkeypatch.setattr(arm_module.time, "sleep", lambda s: None)
+    arm, mcp = make_arm()
+    assert arm.move() is True
+    assert all(level == 0 for level in mcp.levels.values())
+    assert set(mcp.levels) == {pin for joint in ARM_PINS for pin in joint}

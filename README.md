@@ -56,39 +56,52 @@ Pi pins are BCM GPIO numbers. "Header" is the physical pin on the 40-pin header.
 | 9 | 21 | Touchscreen SPI0 MISO |
 | 10 | 19 | Touchscreen SPI0 MOSI |
 | 11 | 23 | Touchscreen SPI0 SCLK |
-| 12 | 32 | 3-axis arm claw servo (MG90S) signal |
-| 13 | 33 | Free |
+| 12 | 32 | 3-axis arm claw servo (DS3225) signal |
+| 13 | 33 | Cup screw DRV8833 IN4 |
 | 14 | 8 | Free (UART TX) |
 | 15 | 10 | Free (UART RX) |
-| 16 | 36 | Free |
+| 16 | 36 | Cup screw DRV8833 IN3 |
 | 17 | 11 | Touchscreen touch IRQ |
 | 18 | 12 | Free |
 | 19 | 35 | Free: optional second HC-SR04 for card taps (echo, through a divider) |
-| 20 | 38 | Cup screw stepper driver STEP |
-| 21 | 40 | Cup screw stepper driver DIR |
-| 22 | 15 | Turntable DRV8833 BIN1 |
-| 23 | 16 | Turntable DRV8833 AIN1 |
+| 20 | 38 | Cup screw DRV8833 IN1 |
+| 21 | 40 | Cup screw DRV8833 IN2 |
+| 22 | 15 | Turntable DRV8833 IN3 |
+| 23 | 16 | Turntable DRV8833 IN1 |
 | 24 | 18 | Touchscreen LCD data/command |
 | 25 | 22 | Touchscreen LCD reset |
-| 26 | 37 | Turntable DRV8833 BIN2 |
-| 27 | 13 | Turntable DRV8833 AIN2 |
+| 26 | 37 | Turntable DRV8833 IN4 |
+| 27 | 13 | Turntable DRV8833 IN2 |
 
 ### MCP23017 GPIO extender (I2C address 0x20, A0-A2 to ground)
 
 | Pin | Chip pin | Connected to |
 |---|---|---|
-| GPA0 | 21 | Pump 1 (drink 1) enable |
-| GPA1 | 22 | Pump 2 (drink 2) enable |
-| GPA2 | 23 | Pump 3 (drink 3) enable |
-| GPA3 | 24 | Pump 4 (milk) enable |
-| GPA4-GPA7 | 25-28 | Free |
-| GPB0 | 1 | 3-axis arm base DRV8825 STEP |
-| GPB1 | 2 | 3-axis arm shoulder DRV8825 STEP |
-| GPB2 | 3 | 3-axis arm elbow DRV8825 STEP |
-| GPB3 | 4 | 3-axis arm base DRV8825 DIR |
-| GPB4 | 5 | 3-axis arm shoulder DRV8825 DIR |
-| GPB5 | 6 | 3-axis arm elbow DRV8825 DIR |
-| GPB6-GPB7 | 7-8 | Free |
+| GPA0-GPA3 | 21-24 | 3-axis arm base (yaw) DRV8833 IN1-IN4 |
+| GPA4-GPA7 | 25-28 | 3-axis arm shoulder DRV8833 IN1-IN4 |
+| GPB0-GPB3 | 1-4 | 3-axis arm elbow DRV8833 IN1-IN4 |
+| GPB4 | 5 | Pump 1 (drink 1) enable |
+| GPB5 | 6 | Pump 2 (drink 2) enable |
+| GPB6 | 7 | Pump 3 (drink 3) enable |
+| GPB7 | 8 | Pump 4 (milk) enable |
+
+MCP23017 power and address: VDD (9) and RESET (18) to Pi 3V3 (header 1); VSS (10)
+and A0-A2 (15-17) to Pi ground (header 6); SDA (13) to GPIO 2, SCL (12) to GPIO 3.
+
+### DRV8833 stepper drivers (all five)
+
+| DRV8833 pin | Connected to |
+|---|---|
+| VCC | Motor supply + (9 V, no more than 10.8 V) |
+| GND | Motor supply -, and Pi ground |
+| EEP | Pi 3V3 (header 1) |
+| ULT | Not connected |
+| OUT1, OUT2 | One coil of the stepper |
+| OUT3, OUT4 | The other coil of the stepper |
+| 100 µF capacitor | + leg to VCC, - leg to GND |
+
+The claw servo's red wire goes to the servo supply +, brown/black to the servo
+supply - and Pi ground, orange/white to GPIO 12.
 
 ### I2C addresses
 

@@ -93,17 +93,21 @@ def build_real(sink):
 
     gpio_devices.setup()
     mcp = Mcp23017(I2cBus(), pins.MCP23017_ADDR)
-    stepper = gpio_devices.Stepper(pins.STEPPER_PINS)
+    turntable = gpio_devices.Stepper(pins.TURNTABLE_PINS, settings.TURNTABLE_STEPS,
+                                     settings.TURNTABLE_STEP_DELAY_S, settings.TURNTABLE_REVERSED)
+    screw = gpio_devices.Stepper(pins.SCREW_PINS, settings.SCREW_STEPS, settings.SCREW_STEP_DELAY_S,
+                                 settings.SCREW_REVERSED)
     wake_sensor = gpio_devices.DistanceSensor(pins.WAKE_TRIG, pins.WAKE_ECHO)
     if pins.CARD_SENSOR_PINS is None:
         card_sensor = wake_sensor
     else:
         card_sensor = gpio_devices.DistanceSensor(*pins.CARD_SENSOR_PINS)
-    arm = Arm(mcp, pins.ARM_SERVO, pins.MCP_ARM_STEP, pins.MCP_ARM_DIR, settings.ARM_PICKUP_MM,
-              settings.ARM_STAND_MM, settings.ARM_MOVE_S, settings.ARM_CARRY_S)
+    arm = Arm(mcp, pins.ARM_SERVO, (pins.MCP_ARM_YAW, pins.MCP_ARM_SHOULDER, pins.MCP_ARM_ELBOW),
+              settings.ARM_REVERSED, settings.ARM_PICKUP_MM, settings.ARM_STAND_MM,
+              settings.ARM_MOVE_S, settings.ARM_CARRY_S)
 
     def safe_stop():
-        run_all([mcp.all_off, stepper.release])
+        run_all([mcp.all_off, turntable.release, screw.release])
 
     def cleanup():
         run_all([safe_stop, arm.stop, gpio_devices.cleanup])
@@ -111,9 +115,8 @@ def build_real(sink):
     return Machine(
         wake_sensor=wake_sensor,
         card_sensor=card_sensor,
-        screw=gpio_devices.StepDirStepper(pins.SCREW_STEP, pins.SCREW_DIR, settings.SCREW_STEPS,
-                                          settings.SCREW_STEP_DELAY_S),
-        turntable=stepper,
+        screw=screw,
+        turntable=turntable,
         pumps=[Pump(f"pump {i + 1}", mcp.output(pin), settings.PUMP_SECONDS)
                for i, pin in enumerate(pins.MCP_PUMPS)],
         milk=Pump("milk", mcp.output(pins.MCP_MILK), settings.MILK_SECONDS),

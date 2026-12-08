@@ -24,7 +24,9 @@ class Pin:
 I2C_SDA = 2
 I2C_SCL = 3
 
-STEPPER_PINS = (23, 27, 22, 26)   # DRV8833 AIN1, AIN2, BIN1, BIN2 (BIN2 moved from 17: touch IRQ)
+# Every stepper is on a DRV8833: four pins each, IN1, IN2 (coil A), IN3, IN4 (coil B).
+TURNTABLE_PINS = (23, 27, 22, 26)   # header 16, 13, 15, 37
+SCREW_PINS = (20, 21, 16, 13)       # header 38, 40, 36, 33
 
 WAKE_TRIG = 5                     # HC-SR04 trigger (moved from 25: LCD reset)
 WAKE_ECHO = 6                     # HC-SR04 echo, voltage divider! (moved from 24: LCD data/command)
@@ -33,10 +35,7 @@ WAKE_ECHO = 6                     # HC-SR04 echo, voltage divider! (moved from 2
 # taps, set this to (4, 19): trigger, echo (voltage divider on the echo).
 CARD_SENSOR_PINS = None
 
-SCREW_STEP = 20                   # cup screw stepper driver STEP
-SCREW_DIR = 21                    # cup screw stepper driver DIR
-
-ARM_SERVO = 12                    # 3-axis arm gripper servo (src/arm/cup_grab.py)
+ARM_SERVO = 12                    # header 32: claw servo signal (the extender has no PWM)
 
 # 3.5-inch SPI touchscreen (waveshare35a-style). Confirm against the board's back labels.
 DISPLAY_PINS = {
@@ -51,39 +50,38 @@ DISPLAY_PINS = {
 }
 
 # ---- MCP23017 pins (0 = GPA0 ... 15 = GPB7) ------------------------------
-MCP_PUMPS = (0, 1, 2)             # GPA0-GPA2: drink pumps 1-3 (menu order)
-MCP_MILK = 3                      # GPA3: milk pump
-MCP_ARM_STEP = (8, 9, 10)         # GPB0-GPB2: 3-axis arm base, shoulder, elbow STEP
-MCP_ARM_DIR = (11, 12, 13)        # GPB3-GPB5: 3-axis arm base, shoulder, elbow DIR
+MCP_ARM_YAW = (0, 1, 2, 3)        # GPA0-GPA3 (chip pins 21-24): base DRV8833 IN1-IN4
+MCP_ARM_SHOULDER = (4, 5, 6, 7)   # GPA4-GPA7 (chip pins 25-28): shoulder DRV8833 IN1-IN4
+MCP_ARM_ELBOW = (8, 9, 10, 11)    # GPB0-GPB3 (chip pins 1-4): elbow DRV8833 IN1-IN4
+MCP_PUMPS = (12, 13, 14)          # GPB4-GPB6 (chip pins 5-7): drink pumps 1-3 (menu order)
+MCP_MILK = 15                     # GPB7 (chip pin 8): milk pump
 
 # ---- I2C addresses -------------------------------------------------------
 MCP23017_ADDR = 0x20
 
 
+
+
+def _driver_pins(name, owner, part, where, numbers):
+    """Pin rows for one DRV8833's IN1-IN4."""
+    return [Pin(f"{name}_IN{k + 1}", owner, f"{part} DRV8833 IN{k + 1}", where, n) for k, n in enumerate(numbers)]
+
+
 PINS = [
     Pin("SDA", "i2c", "I2C data (MCP23017)", "PI", I2C_SDA),
     Pin("SCL", "i2c", "I2C clock (MCP23017)", "PI", I2C_SCL),
-    Pin("AIN1", "stepper", "turntable coil A+", "PI", STEPPER_PINS[0]),
-    Pin("AIN2", "stepper", "turntable coil A-", "PI", STEPPER_PINS[1]),
-    Pin("BIN1", "stepper", "turntable coil B+", "PI", STEPPER_PINS[2]),
-    Pin("BIN2", "stepper", "turntable coil B-", "PI", STEPPER_PINS[3]),
     Pin("WAKE_TRIG", "wake sensor", "HC-SR04 trigger (wake + card tap)", "PI", WAKE_TRIG),
     Pin("WAKE_ECHO", "wake sensor", "HC-SR04 echo (voltage divider!)", "PI", WAKE_ECHO),
     Pin("SPARE_4", "spare", "optional card-tap HC-SR04 trigger", "PI", 4),
     Pin("SPARE_19", "spare", "optional card-tap HC-SR04 echo", "PI", 19),
-    Pin("SCREW_STEP", "screw", "cup screw driver STEP", "PI", SCREW_STEP),
-    Pin("SCREW_DIR", "screw", "cup screw driver DIR", "PI", SCREW_DIR),
-    Pin("ARM_SERVO", "3-axis arm", "gripper servo", "PI", ARM_SERVO),
-] + [
-    Pin(f"PUMP_{i + 1}", "pumps", f"drink {i + 1} pump enable", "MCP", pin) for i, pin in enumerate(MCP_PUMPS)
-] + [
+    Pin("ARM_SERVO", "3-axis arm", "claw servo signal", "PI", ARM_SERVO),
+    *_driver_pins("TT", "turntable", "turntable", "PI", TURNTABLE_PINS),
+    *_driver_pins("SCREW", "screw", "cup screw", "PI", SCREW_PINS),
+    *_driver_pins("YAW", "3-axis arm", "base (yaw)", "MCP", MCP_ARM_YAW),
+    *_driver_pins("SHLD", "3-axis arm", "shoulder", "MCP", MCP_ARM_SHOULDER),
+    *_driver_pins("ELBW", "3-axis arm", "elbow", "MCP", MCP_ARM_ELBOW),
+    *[Pin(f"PUMP_{i + 1}", "pumps", f"drink {i + 1} pump enable", "MCP", pin) for i, pin in enumerate(MCP_PUMPS)],
     Pin("MILK", "pumps", "milk pump enable", "MCP", MCP_MILK),
-    Pin("ARM_STEP_B", "3-axis arm", "base DRV8825 STEP", "MCP", MCP_ARM_STEP[0]),
-    Pin("ARM_STEP_S", "3-axis arm", "shoulder DRV8825 STEP", "MCP", MCP_ARM_STEP[1]),
-    Pin("ARM_STEP_E", "3-axis arm", "elbow DRV8825 STEP", "MCP", MCP_ARM_STEP[2]),
-    Pin("ARM_DIR_B", "3-axis arm", "base DRV8825 DIR", "MCP", MCP_ARM_DIR[0]),
-    Pin("ARM_DIR_S", "3-axis arm", "shoulder DRV8825 DIR", "MCP", MCP_ARM_DIR[1]),
-    Pin("ARM_DIR_E", "3-axis arm", "elbow DRV8825 DIR", "MCP", MCP_ARM_DIR[2]),
 ] + [Pin(f"LCD_{n}", "display", purpose, "PI", n) for n, purpose in DISPLAY_PINS.items()]
 
 
