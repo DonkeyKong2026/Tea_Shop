@@ -1,11 +1,15 @@
-"""Pure logic behind the night-market screen (no window is opened)."""
-from gui.cup import FILL, TEA_FILL, TOTAL_STEPS, CupAnimation
+"""Pure logic behind the street scene (no window is opened)."""
+from gui.cup import FILL, TEA_FILL, CupAnimation
 from gui.lanterns import IDLE_PERIOD, column_centre, idle_glow, idle_lit, label_y, lantern_at
 from gui.menu import MENU
 from gui.screens import TOUCH_AWAKE_S, awake_or_touched
+from interfaces import StepEvent, StepKind
 
-STEPS = ["Payment", "Dispensing cup", "Turning", "Pouring drink", "Adding milk",
-         "Moving cup to stand", "Serving"]
+KINDS = [StepKind.PAYMENT, StepKind.DISPENSE_CUP, StepKind.TURN, StepKind.POUR, StepKind.ADD_MILK,
+         StepKind.MOVE_TO_STAND, StepKind.SERVE]
+NUMBERS = [0, 1, 2, 3, 4, 5, 0]
+STEPS = [StepEvent(kind, kind.value, number, 5) for kind, number in zip(KINDS, NUMBERS)]
+EVENT = dict(zip(KINDS, STEPS))
 
 
 def values(cup):
@@ -14,12 +18,12 @@ def values(cup):
 
 def test_cup_follows_the_steps_to_a_filled_cup():
     cup = CupAnimation()
-    for name in STEPS:
-        cup.on_step(name)
+    for event in STEPS:
+        cup.on_step(event)
         for _ in range(40):
             cup.advance(0.1)
     assert values(cup) == (1.0, FILL, 0.0)
-    assert cup.steps_done == TOTAL_STEPS
+    assert cup.steps_done == cup.total_steps == 5
     cup.finish()
     assert values(cup) == (1.0, FILL, 1.0)
 
@@ -27,41 +31,41 @@ def test_cup_follows_the_steps_to_a_filled_cup():
 def test_cup_never_runs_backwards_even_when_steps_come_fast():
     cup = CupAnimation()
     previous = values(cup)
-    for name in STEPS:
-        cup.on_step(name)
-        cup.advance(0.05)          # machine faster than the animations
+    for event in STEPS:
+        cup.on_step(event)
+        cup.advance(0.05)
         now = values(cup)
-        assert all(n >= p for n, p in zip(now, previous)), name
+        assert all(n >= p for n, p in zip(now, previous)), event
         previous = now
 
 
 def test_cup_targets_per_step():
     cup = CupAnimation()
-    cup.on_step("Payment")
+    cup.on_step(EVENT[StepKind.PAYMENT])
     assert cup.targets() == (0.0, 0.0, 0.0) and cup.steps_done == 0
-    cup.on_step("Dispensing cup")
-    assert cup.targets() == (1.0, 0.0, 0.0)                   # cup slides in
-    cup.on_step("Turning")
+    cup.on_step(EVENT[StepKind.DISPENSE_CUP])
+    assert cup.targets() == (1.0, 0.0, 0.0)
+    cup.on_step(EVENT[StepKind.TURN])
     assert cup.targets()[1] == 0.0
-    cup.on_step("Pouring drink")
+    cup.on_step(EVENT[StepKind.POUR])
     assert cup.targets()[1] == TEA_FILL
-    cup.on_step("Adding milk")
+    cup.on_step(EVENT[StepKind.ADD_MILK])
     assert cup.targets()[1] == FILL
 
 
-def test_step_label_is_the_step_name():
+def test_label_comes_from_the_event_and_renaming_a_step_keeps_the_animation():
     cup = CupAnimation()
-    cup.on_step("Dispensing cup")
-    assert cup.label == "Dispensing cup"
-    cup.on_step("Payment")
-    assert cup.label == "Dispensing cup"
+    cup.on_step(StepEvent(StepKind.DISPENSE_CUP, "Dropping a cup", 1, 5))
+    assert cup.label == "Dropping a cup" and cup.targets() == (1.0, 0.0, 0.0)
+    cup.on_step(EVENT[StepKind.PAYMENT])
+    assert cup.label == "Dropping a cup"
 
 
 def test_idle_cycle_lights_one_lantern_at_a_time():
-    assert idle_lit(0.0) == 0
-    assert idle_lit(IDLE_PERIOD + 0.1) == 1
-    assert idle_lit(2 * IDLE_PERIOD + 0.1) == 2
-    assert idle_lit(3 * IDLE_PERIOD + 0.1) == 0          # wraps around
+    assert idle_lit(0.0, 3) == 0
+    assert idle_lit(IDLE_PERIOD + 0.1, 3) == 1
+    assert idle_lit(2 * IDLE_PERIOD + 0.1, 3) == 2
+    assert idle_lit(3 * IDLE_PERIOD + 0.1, 3) == 0
     assert idle_glow(0.0) == 0.0                         # fades in
     assert idle_glow(IDLE_PERIOD / 2) == 1.0             # holds
     assert idle_glow(IDLE_PERIOD - 0.01) < 0.05          # fades out
@@ -69,12 +73,18 @@ def test_idle_cycle_lights_one_lantern_at_a_time():
 
 def test_tap_hits_the_lantern_or_its_label():
     for i in range(3):
-        x = column_centre(i)
-        assert lantern_at(x, 70) == i                    # lantern body
-        assert lantern_at(x + 70, label_y(i) + 8) == i   # edge of its label
-    assert lantern_at(159, 70) == 0 and lantern_at(161, 70) == 1
-    assert lantern_at(240, 260) is None                  # the counter is not a lantern
-    assert lantern_at(240, 2) is None                    # above the wire
+        x = column_centre(i, 3)
+        assert lantern_at(x, 70, 3) == i
+        assert lantern_at(x + 70, label_y(i, 3) + 8, 3) == i
+    assert lantern_at(159, 70, 3) == 0 and lantern_at(161, 70, 3) == 1
+    assert lantern_at(240, 260, 3) is None
+    assert lantern_at(240, 2, 3) is None
+
+
+def test_lantern_layout_follows_the_number_of_drinks():
+    assert lantern_at(119, 70, 4) == 0 and lantern_at(121, 70, 4) == 1
+    assert lantern_at(479, 70, 4) == 3
+    assert column_centre(0, 4) == 60
 
 
 def test_awake_when_sensor_says_so_or_touched_recently():
@@ -86,7 +96,7 @@ def test_awake_when_sensor_says_so_or_touched_recently():
 
 def test_menu_has_one_tea_per_pump():
     from pins import MCP_PUMPS
-    assert len(MENU) == len(MCP_PUMPS) == 3
+    assert len(MENU) == len(MCP_PUMPS)
     for tea in MENU:
         assert tea.icon in ("phin", "leaf", "bean")
         assert tea.name and tea.local and tea.blurb

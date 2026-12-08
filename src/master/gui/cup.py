@@ -1,17 +1,19 @@
 """The clear cup that fills while the machine works.
 
-CupAnimation follows the controller's step names. Each step sets a
-target stage. the cup's values only ever move forwards towards it, so a fast or
-slow machine just makes the next animation start from wherever the cup is.
+CupAnimation follows the controller's StepEvents. Some step kinds set a target
+stage; the cup's values only ever move forwards towards it, so a fast or slow
+machine just makes the next animation start from wherever the cup is. The
+number of progress dots comes from the events, so adding a step to the drink
+sequence needs no change here.
 """
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainterPath, QPen, QPolygonF
 
 from gui import look
+from interfaces import StepKind
 
-TEA_FILL = 0.5       # the drink pump fills the cup about half way
-FILL = 0.75          # milk tops it up to about 75 %
-TOTAL_STEPS = 5      # cup, turn, pour, milk, stand (Payment and Serving are their own screens)
+TEA_FILL = 0.5
+FILL = 0.75
 
 # stage -> (slide, fill, lid)
 TARGETS = [
@@ -21,31 +23,35 @@ TARGETS = [
     (1.0, FILL, 0.0),        # 3 adding milk
     (1.0, FILL, 1.0),        # 4 finished: lid and straw
 ]
-STEP_STAGE = {"Dispensing cup": 1, "Pouring drink": 2, "Adding milk": 3}
-NOT_COUNTED = {"Payment", "Serving"}
+STEP_STAGE = {StepKind.DISPENSE_CUP: 1, StepKind.POUR: 2, StepKind.ADD_MILK: 3}
 
 # seconds for each animation
 SLIDE_S, POUR_S, LID_S = 0.9, 2.5, 1.2
 
 class CupAnimation:
+    """The cup's animation state: which stage it is heading for, and how far it has got."""
+
     def __init__(self):
         self.reset()
 
     def reset(self):
+        """Empty the counter for a new drink."""
         self.stage = 0
         self.steps_done = 0
+        self.total_steps = 0
         self.label = ""
         self.slide = 0.0
         self.fill = 0.0
         self.lid = 0.0
 
-    def on_step(self, name):
-        """Move the animation on for a step that has just started."""
-        if name in NOT_COUNTED:
+    def on_step(self, event):
+        """Move the animation on for a StepEvent that has just started. The stage never goes backwards."""
+        if event.number == 0:
             return
-        self.steps_done = min(TOTAL_STEPS, self.steps_done + 1)
-        self.stage = max(self.stage, STEP_STAGE.get(name, self.stage))    # never backwards
-        self.label = name
+        self.steps_done = event.number
+        self.total_steps = event.total
+        self.stage = max(self.stage, STEP_STAGE.get(event.kind, self.stage))
+        self.label = event.label
 
     def targets(self):
         return TARGETS[self.stage]

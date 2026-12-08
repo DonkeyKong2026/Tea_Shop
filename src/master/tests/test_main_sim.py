@@ -8,9 +8,9 @@ from main import build_sim
 def test_sim_machine_full_drink_without_gui():
     sink = RecordingSink()
     machine = build_sim(sink, delay_s=0)
-    card = CardTap(needed=1)
+    card = CardTap(0.05, 1, 60.0)
     steps = build_default_steps(card, machine.screw, machine.turntable, machine.pumps,
-                                machine.milk, machine.arm, sink)
+                                machine.milk, machine.arm, sink, drink_count=len(machine.pumps))
     card.paid.set()
     steps = steps[1:]   # skip the wait for a card tap
     assert DrinkSequence(steps, sink).run(Drink(2, "Drink 3")) is True

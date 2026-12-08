@@ -20,24 +20,18 @@ DRV8825 drivers: M2 to 3.3 V with M0 and M1 to ground for 1/16 stepping,
 RESET and SLEEP to 3.3 V, and the driver ground tied to a Pi ground.
 Servo: power from 5 V, ground shared with the Pi.
 
-Test the arm on its own from src/master:  python3 -m hardware.arm
+The pickup and stand positions, move times and pins are passed in (main.py
+takes them from settings.py and pins.py). The arm's own shape (link lengths,
+gearing, joint limits) is fixed here.
+
+Test the arm on its own from src/master:  python3 arm_test.py
 """
 import math
 import time
 
-from pins import ARM_SERVO, MCP_ARM_DIR, MCP_ARM_STEP
-
-# Where the cup is picked up (on the turntable, at the pump station) and set
-# down (on the stand), in mm: x forward, y right, z = the surface it stands on.
-PICKUP = (300, -50, 50)
-STAND = (300, 50, 50)
 CUP_H = 75
 LIFT = 30
 ARC_HEIGHT = 40
-
-# seconds per move
-MOVE_TIME = 4
-CARRY_TIME = 6
 POINTS = 50
 
 L1 = 140
@@ -47,9 +41,7 @@ SIDE_OFFSET = 15
 CUP_AHEAD_OF_W = 60
 RIM_BELOW_W = 76.2
 
-# base, shoulder, elbow: bits on bank B
-STEP_BITS = [pin - 8 for pin in MCP_ARM_STEP]
-DIR_BITS = [pin - 8 for pin in MCP_ARM_DIR]
+FIRST_BANK_B_PIN = 8
 STEPS_PER_DEG = [3 * 3200 / 360, 4 * 3200 / 360, 4 * 3200 / 360]
 
 GRIP_CLOSED = 0
@@ -119,11 +111,15 @@ def path(p0, p1, height):
     return points
 
 
-def plan_paths():
-    """Every path of one delivery, worked out up front so the arm never starts a move it can't finish."""
+def plan_paths(pickup_mm, stand_mm):
+    """Every path of one delivery, worked out up front so the arm never starts a move it can't finish.
+
+    pickup_mm and stand_mm are (x forward, y right, z surface) in mm. Raises
+    ValueError if either is out of reach.
+    """
     home = arm_position(START)
-    pickup = [PICKUP[0], PICKUP[1], PICKUP[2] + CUP_H]
-    stand = [STAND[0], STAND[1], STAND[2] + CUP_H]
+    pickup = [pickup_mm[0], pickup_mm[1], pickup_mm[2] + CUP_H]
+    stand = [stand_mm[0], stand_mm[1], stand_mm[2] + CUP_H]
     return {
         "to_pickup": path(home, pickup, LIFT),
         "carry": path(pickup, stand, ARC_HEIGHT),
@@ -134,24 +130,29 @@ def plan_paths():
 class Arm:
     """Drives the three joint steppers through the MCP23017 and the claw servo on the Pi."""
 
-    def __init__(self, mcp, servo_pin=ARM_SERVO):
+    def __init__(self, mcp, servo_pin, step_pins, dir_pins, pickup_mm, stand_mm, move_s, carry_s):
+        """step_pins and dir_pins are MCP23017 pin numbers (8-15 = GPB0-GPB7) for base, shoulder, elbow."""
         import RPi.GPIO as GPIO
 
-        self.paths = plan_paths()
+        self.paths = plan_paths(pickup_mm, stand_mm)
         self.mcp = mcp
+        self.step_bits = [pin - FIRST_BANK_B_PIN for pin in step_pins]
+        self.dir_bits = [pin - FIRST_BANK_B_PIN for pin in dir_pins]
+        self.move_s = move_s
+        self.carry_s = carry_s
         GPIO.setup(servo_pin, GPIO.OUT)
         self.servo = GPIO.PWM(servo_pin, 50)
         self.servo.start(self._duty(GRIP_CLOSED))
         self.steps = [round(-START[i] * STEPS_PER_DEG[i]) for i in range(3)]
 
     def move(self):
-        """Pick the cup up at PICKUP, set it down at STAND, and return home."""
+        """Pick the cup up at the pickup point, set it down on the stand, and return home."""
         self._set_grip(GRIP_OPEN)
-        self._follow(self.paths["to_pickup"], MOVE_TIME)
+        self._follow(self.paths["to_pickup"], self.move_s)
         self._set_grip(GRIP_CLOSED)
-        self._follow(self.paths["carry"], CARRY_TIME)
+        self._follow(self.paths["carry"], self.carry_s)
         self._set_grip(GRIP_OPEN)
-        self._follow(self.paths["to_home"], MOVE_TIME)
+        self._follow(self.paths["to_home"], self.move_s)
         self._set_grip(GRIP_CLOSED)
         return True
 
@@ -184,7 +185,7 @@ class Arm:
             n = new_steps - self.steps[i]
             self.steps[i] = new_steps
             if n > 0:
-                dirs |= 1 << DIR_BITS[i]
+                dirs |= 1 << self.dir_bits[i]
             moves.append(abs(n))
         self.mcp.write_bank_b(dirs)
 
@@ -194,7 +195,7 @@ class Arm:
             pulses = 0
             for i in range(3):
                 if (k + 1) * moves[i] // total > k * moves[i] // total:
-                    pulses |= 1 << STEP_BITS[i]
+                    pulses |= 1 << self.step_bits[i]
             self.mcp.write_bank_b(dirs | pulses)
             self.mcp.write_bank_b(dirs)
             wait = start + (k + 1) * seconds / total - time.perf_counter()
@@ -203,28 +204,3 @@ class Arm:
         if total == 0:
             time.sleep(seconds)
 
-
-def main():
-    """Run one delivery on its own, to test and calibrate the arm."""
-    import RPi.GPIO as GPIO
-
-    from hardware.i2c_bus import I2cBus
-    from hardware.mcp23017 import Mcp23017
-
-    for name, points in plan_paths().items():
-        end = points[-1]
-        print(f"{name} ends at: base {end[0]:.1f}, shoulder {end[1]:.1f}, forearm {end[2]:.1f}")
-    GPIO.setmode(GPIO.BCM)
-    mcp = Mcp23017(I2cBus())
-    arm = Arm(mcp)
-    try:
-        input("Put a cup at PICKUP, then press Enter")
-        arm.move()
-    finally:
-        arm.stop()
-        mcp.all_off()
-        GPIO.cleanup()
-
-
-if __name__ == "__main__":
-    main()

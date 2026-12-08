@@ -2,12 +2,11 @@ import time
 
 import pytest
 
-from control.drink_sequence import DrinkSequence, build_default_steps
-from control.payment import PaymentCancelled
+from control.drink_sequence import DrinkSequence, MoveStep, build_default_steps
 from control.threads import SequenceThread
 from hardware.pumps import Pump
 from hardware.sim import RecordingSink, SimMover, SimRotator
-from interfaces import Drink
+from interfaces import Drink, PaymentCancelled, StepEvent, StepKind
 
 DRINK = Drink(1, "Drink 2")
 
@@ -39,14 +38,44 @@ def default_steps(sink, mover_delay=0.0, card=None):
         "arm": SimMover(0),
     }
     steps = build_default_steps(parts["card"], parts["screw"], parts["turntable"], parts["pumps"],
-                                parts["milk"], parts["arm"], sink)
+                                parts["milk"], parts["arm"], sink, drink_count=3)
     return steps, parts
+
+
+def started(sink):
+    """The StepEvents a sink received, in order."""
+    return [args[0] for name, args in sink.events if name == "step_started"]
 
 
 def test_default_steps_order():
     steps, _ = default_steps(RecordingSink())
-    assert [s.name for s in steps] == ["Payment", "Dispensing cup", "Turning", "Pouring drink",
-                                       "Adding milk", "Moving cup to stand", "Serving"]
+    assert [s.kind for s in steps] == [StepKind.PAYMENT, StepKind.DISPENSE_CUP, StepKind.TURN, StepKind.POUR,
+                                       StepKind.ADD_MILK, StepKind.MOVE_TO_STAND, StepKind.SERVE]
+    assert all(s.label for s in steps)
+
+
+def test_progress_counts_only_the_making_steps():
+    sink = RecordingSink()
+    steps, _ = default_steps(sink)
+    DrinkSequence(steps, sink).run(DRINK)
+    events = started(sink)
+    assert events[0] == StepEvent(StepKind.PAYMENT, "Payment", 0, 5)
+    assert [e.number for e in events] == [0, 1, 2, 3, 4, 5, 0]
+    assert {e.total for e in events} == {5}
+
+
+def test_adding_a_station_updates_the_total_without_other_changes():
+    sink = RecordingSink()
+    steps, _ = default_steps(sink)
+    steps.insert(5, MoveStep(StepKind.TURN, "Turning back", SimMover(0)))
+    DrinkSequence(steps, sink).run(DRINK)
+    assert {e.total for e in started(sink)} == {6}
+
+
+def test_menu_and_pump_count_must_match():
+    with pytest.raises(ValueError, match="every drink needs its own pump"):
+        build_default_steps(FakeCard(), SimMover(0), SimRotator(0), [SimMover(0)] * 3,
+                            SimMover(0), SimMover(0), RecordingSink(), drink_count=4)
 
 
 def test_sequence_runs_every_part_once_and_reports_ready():
@@ -69,14 +98,16 @@ def test_pour_uses_the_pump_for_the_chosen_drink():
 
 
 class FalseStep:
-    name = "Broken"
+    kind = StepKind.TURN
+    label = "Broken"
 
     def run(self, drink):
         return False
 
 
 class RaisingStep:
-    name = "Exploding"
+    kind = StepKind.TURN
+    label = "Exploding"
 
     def run(self, drink):
         raise OSError("motor stalled")

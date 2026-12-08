@@ -7,8 +7,10 @@ from PySide6.QtCore import QObject, Signal
 
 
 class QtBridge(QObject):
+    """EventSink whose methods re-emit each event as a Qt signal."""
+
     presence = Signal(bool)
-    step = Signal(str)
+    step = Signal(object)
     ready = Signal()
     cancelled = Signal()
     drink_failed_signal = Signal(str)
@@ -16,8 +18,9 @@ class QtBridge(QObject):
     def presence_changed(self, awake):
         self.presence.emit(awake)
 
-    def step_started(self, name):
-        self.step.emit(name)
+    def step_started(self, event):
+        """Pass on a StepEvent."""
+        self.step.emit(event)
 
     def drink_ready(self):
         self.ready.emit()

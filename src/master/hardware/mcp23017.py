@@ -3,8 +3,6 @@
 Pins 0-7 are GPA0-GPA7, pins 8-15 are GPB0-GPB7. No PWM and not fast, so only
 use these for simple on/off parts.
 """
-from pins import MCP23017_ADDR
-
 IODIRA = 0x00   # direction, bank A (0 = output)
 IODIRB = 0x01
 OLATA = 0x14    # output latch, bank A
@@ -12,7 +10,7 @@ OLATB = 0x15
 
 
 class Mcp23017:
-    def __init__(self, bus, addr=MCP23017_ADDR):
+    def __init__(self, bus, addr):
         self.bus = bus
         self.addr = addr
         self.latch = 0   # 16 bits: bit n = pin n

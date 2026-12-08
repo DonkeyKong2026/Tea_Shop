@@ -38,7 +38,7 @@ def gpio(monkeypatch):
 
 def test_stepper_quarter_turn_returns_true_and_releases(gpio):
     fake, devices = gpio
-    stepper = devices.Stepper()
+    stepper = devices.Stepper((23, 27, 22, 26))
     assert stepper.rotate_quarter() is True
     assert all(fake.levels[p] == 0 for p in stepper.pins)
     assert stepper.state == 50 % 4
@@ -46,7 +46,7 @@ def test_stepper_quarter_turn_returns_true_and_releases(gpio):
 
 def test_distance_timeout_is_none(gpio):
     _, devices = gpio
-    assert devices.DistanceSensor().distance_m() is None
+    assert devices.DistanceSensor(trig=5, echo=6).distance_m() is None
 
 
 def test_screw_steps_forward_and_ends_low(gpio):

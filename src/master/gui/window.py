@@ -5,7 +5,7 @@ Flow: sleep -> welcome (Continue) -> menu (pick a tea, ORDER) -> pay (tap a card
 
 The window only displays and collects input. It never calls hardware: it learns
 what's happening from QtBridge signals and hands orders to `submit`. All drawing
-is done by the night-market scene (gui/scene.py); this file keeps the state and
+is done by the street scene (gui/scene.py); this file keeps the state and
 picks the screen with choose_screen.
 """
 import subprocess
@@ -14,28 +14,28 @@ import time
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from control.drink_sequence import PAYMENT_STEP
-from gui.scene import NightMarketScene
+from gui.scene import StreetScene
 from gui.screens import awake_or_touched, choose_screen
-from interfaces import Drink
+from interfaces import Drink, StepKind
 
 READY_SECONDS = 5
 
 
-class BobaWindow(QWidget):
-    def __init__(self, bridge, submit, cancel_payment, drinks, screen_on_cmd=None, keys=None, fps=None):
+class TeaShopWindow(QWidget):
+    """The full-screen window: keeps the customer's state and picks which screen the scene shows."""
+
+    def __init__(self, bridge, submit, cancel_payment, drinks, fps, screen_on_cmd=None, keys=None):
         super().__init__()
         self.submit = submit
         self.cancel_payment = cancel_payment
         self.drinks = list(drinks)
         self.screen_on_cmd = screen_on_cmd
-        self.keys = keys or {}   # extra key handlers, e.g. P and T in --sim mode
+        self.keys = keys or {}
 
-        # State the screen choice is made from
-        self.awake = False          # what the wake sensor says
-        self.last_touch = None      # monotonic time of the last tap
-        self.welcomed = False       # this customer pressed Continue on the welcome screen
-        self.paying = False         # the machine is waiting for a card tap
+        self.awake = False
+        self.last_touch = None
+        self.welcomed = False
+        self.paying = False
         self.busy = False
         self.ready = False
         self.error = None
@@ -43,7 +43,7 @@ class BobaWindow(QWidget):
 
         self.setWindowTitle("Tea Shop")
         self.setStyleSheet("background: black;")
-        self.scene = NightMarketScene(self.drinks, fps) if fps else NightMarketScene(self.drinks)
+        self.scene = StreetScene(self.drinks, fps)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.scene)
@@ -61,7 +61,8 @@ class BobaWindow(QWidget):
         bridge.cancelled.connect(self.on_cancelled)
         bridge.drink_failed_signal.connect(self.on_drink_failed)
 
-        self.awake_timer = QTimer(self)      # notices when the 60 s touch window runs out
+        # Ticks once a second so the screen notices when the touch window runs out.
+        self.awake_timer = QTimer(self)
         self.awake_timer.timeout.connect(self.refresh)
         self.awake_timer.start(1000)
 
@@ -73,10 +74,10 @@ class BobaWindow(QWidget):
         self.awake = awake
         self.refresh()
 
-    def on_step(self, name):
+    def on_step(self, event):
         """A step started: payment shows the pay screen, every other step moves the cup on."""
-        self.paying = name == PAYMENT_STEP
-        self.scene.cup.on_step(name)
+        self.paying = event.kind is StepKind.PAYMENT
+        self.scene.cup.on_step(event)
         self.refresh()
 
     def on_ready(self):

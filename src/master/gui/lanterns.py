@@ -11,9 +11,6 @@ from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPainterPath, QPen, Q
 
 from gui import look
 from gui.icons import draw_icon
-from gui.menu import MENU
-
-COLUMN_W = look.WIDTH / len(MENU)     # each lantern owns an equal column of the screen
 
 CORD, CAP_H, BODY_W, BODY_H, NECK, TASSEL = 10, 6, 58, 70, 10, 18
 BODY_CY = CORD + CAP_H + BODY_H / 2                  # body centre below the hang point
@@ -25,9 +22,15 @@ IDLE_PERIOD = 3.0         # seconds each lantern stays lit in the attract loop
 IDLE_FADE = 0.8           # fade-in / fade-out time inside that period
 
 
-# layout and timing
-def column_centre(i):
-    return COLUMN_W / 2 + COLUMN_W * i
+def column_width(count):
+    """Width of each lantern's column: the lanterns share the screen equally."""
+    return look.WIDTH / count
+
+
+def column_centre(i, count):
+    """x of lantern i's hang point when there are `count` lanterns."""
+    width = column_width(count)
+    return width / 2 + width * i
 
 
 def wire_y(x):
@@ -36,23 +39,19 @@ def wire_y(x):
     return 16 + 18 * (1 - u * u)
 
 
-def body_centre_y(i):
-    return wire_y(column_centre(i)) + BODY_CY
-
-
-def label_y(i):
+def label_y(i, count):
     """Top of the name label under lantern i."""
-    return wire_y(column_centre(i)) + HANG_H + 3
+    return wire_y(column_centre(i, count)) + HANG_H + 3
 
 
-def lantern_at(x, y, count=len(MENU)):
+def lantern_at(x, y, count):
     """Index of the lantern whose column (lantern + label) contains the tap, else None."""
-    if not (HIT_TOP <= y <= HIT_BOTTOM) or not (0 <= x < COLUMN_W * count):
+    if not (HIT_TOP <= y <= HIT_BOTTOM) or not (0 <= x < look.WIDTH):
         return None
-    return int(x // COLUMN_W)
+    return min(count - 1, int(x // column_width(count)))
 
 
-def idle_lit(t, count=len(MENU), period=IDLE_PERIOD):
+def idle_lit(t, count, period=IDLE_PERIOD):
     """Which lantern is lit at time t in the attract loop."""
     return int(t // period) % count
 
@@ -234,8 +233,9 @@ class LanternRow:
 
     def draw(self, p, t, kicks, show_labels):
         p.setRenderHint(QPainter.SmoothPixmapTransform)
+        count = len(self.menu)
         for i, tea in enumerate(self.menu):
-            cx = column_centre(i)
+            cx = column_centre(i, count)
             g = self.glow[i]
             angle = sway_angle(i, t) + kicks[i]
             hang_y = wire_y(cx)
@@ -263,7 +263,7 @@ class LanternRow:
                 label_f = look.font("sans", 12, bold=g > 0.9)
                 p.setFont(label_f)
                 text_w = QFontMetricsF(label_f).horizontalAdvance(tea.name)
-                pill = QRectF(cx - text_w / 2 - 8, label_y(i) - 1, text_w + 16, 19)
+                pill = QRectF(cx - text_w / 2 - 8, label_y(i, count) - 1, text_w + 16, 19)
                 p.setPen(Qt.NoPen)
                 p.setBrush(QColor(16, 10, 24, 175))
                 p.drawRoundedRect(pill, 9.5, 9.5)

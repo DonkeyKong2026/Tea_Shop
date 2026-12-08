@@ -58,8 +58,8 @@ class RecordingSink:
     def presence_changed(self, awake):
         self.events.append(("presence_changed", (awake,)))
 
-    def step_started(self, name):
-        self.events.append(("step_started", (name,)))
+    def step_started(self, event):
+        self.events.append(("step_started", (event,)))
 
     def drink_ready(self):
         self.events.append(("drink_ready", ()))

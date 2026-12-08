@@ -6,6 +6,16 @@ from control.threads import RangeThread
 from hardware.sim import RecordingSink, SimRange
 
 
+def new_tracker():
+    """A tracker that wakes after 5 close readings and sleeps after 60 s."""
+    return PresenceTracker(needed=5, sleep_after_s=60.0)
+
+
+def new_card(needed=3):
+    """A card tap at 5 cm with a minute to pay."""
+    return CardTap(0.05, needed, 60.0)
+
+
 def feed(tracker, readings, start=0.0, busy=False):
     """Feed readings 60 ms apart; return the results."""
     return [tracker.update(close, start + 0.06 * i, busy) for i, close in enumerate(readings)]
@@ -17,7 +27,7 @@ def wake(tracker):
 
 
 def test_wakes_after_five_close_readings():
-    tracker = PresenceTracker()
+    tracker = new_tracker()
     results = feed(tracker, [True] * 5)
     assert results[:4] == [None] * 4
     assert results[4] is True
@@ -25,14 +35,14 @@ def test_wakes_after_five_close_readings():
 
 
 def test_none_reading_resets_streak():
-    tracker = PresenceTracker()
+    tracker = new_tracker()
     results = feed(tracker, [True, True, True, True, False, True])
     assert True not in results
     assert not tracker.awake
 
 
 def test_sleeps_after_60s_without_presence():
-    tracker = PresenceTracker()
+    tracker = new_tracker()
     wake(tracker)
     assert tracker.update(False, 60.2, busy=False) is None
     assert tracker.update(False, 60.3, busy=False) is False
@@ -40,7 +50,7 @@ def test_sleeps_after_60s_without_presence():
 
 
 def test_no_sleep_while_busy():
-    tracker = PresenceTracker()
+    tracker = new_tracker()
     wake(tracker)
     assert tracker.update(False, 200.0, busy=True) is None
     assert tracker.update(False, 201.0, busy=False) is False
@@ -49,7 +59,7 @@ def test_no_sleep_while_busy():
 def run_range_thread(sensor, card, seconds=0.1, wake_distance_m=0.5):
     """Run a RangeThread on one sensor for a moment; return the recorded events."""
     sink = RecordingSink()
-    thread = RangeThread(sensor, sensor, PresenceTracker(), card, sink,
+    thread = RangeThread(sensor, sensor, new_tracker(), card, sink,
                          is_busy=lambda: False, wake_distance_m=wake_distance_m, period_s=0.001)
     thread.start()
     time.sleep(seconds)
@@ -59,15 +69,15 @@ def run_range_thread(sensor, card, seconds=0.1, wake_distance_m=0.5):
 
 
 def test_someone_inside_wake_distance_wakes_the_screen():
-    assert ("presence_changed", (True,)) in run_range_thread(SimRange(0.3), CardTap())
+    assert ("presence_changed", (True,)) in run_range_thread(SimRange(0.3), new_card())
 
 
 def test_someone_outside_wake_distance_does_not():
-    assert run_range_thread(SimRange(0.8), CardTap()) == []
+    assert run_range_thread(SimRange(0.8), new_card()) == []
 
 
 def test_the_same_reading_pays_while_a_payment_waits():
-    sensor, card = SimRange(0.3), CardTap(needed=3)
+    sensor, card = SimRange(0.3), new_card(needed=3)
     card.arm()
     sensor.tap(readings=5)
     run_range_thread(sensor, card)

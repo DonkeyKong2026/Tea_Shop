@@ -6,13 +6,13 @@ is waiting (between arm() and the tap) do readings count.
 import threading
 import time
 
-
-class PaymentCancelled(Exception):
-    """The customer cancelled, or no card was tapped in time."""
+from interfaces import PaymentCancelled
 
 
 class CardTap:
-    def __init__(self, tap_distance_m=0.05, needed=3, timeout_s=60.0):
+    """A CardReader that counts something held close to the range finder as a card tap."""
+
+    def __init__(self, tap_distance_m: float, needed: int, timeout_s: float):
         self.tap_distance_m = tap_distance_m
         self.needed = needed
         self.timeout_s = timeout_s

@@ -1,9 +1,9 @@
-"""The background threads"""
+"""The background threads: one reads the range finder, one makes drinks."""
 import queue
 import threading
 import time
 
-from control.payment import PaymentCancelled
+from interfaces import PaymentCancelled
 
 
 class _LoopThread(threading.Thread):
@@ -25,7 +25,7 @@ class RangeThread(_LoopThread):
     """Every period: one range reading, used both to wake the screen and to read card taps."""
 
     def __init__(self, wake_sensor, card_sensor, tracker, card, sink, is_busy,
-                 wake_distance_m=0.5, period_s=0.06):
+                 wake_distance_m: float, period_s: float):
         super().__init__()
         self.wake_sensor = wake_sensor
         self.card_sensor = card_sensor
@@ -48,7 +48,8 @@ class RangeThread(_LoopThread):
             if change is not None:
                 self.sink.presence_changed(change)
             self.card.update(card_distance)
-            if self._wait(self.period_s):   # 60 ms so old echoes aren't counted
+            # The gap between readings lets old echoes die away so they aren't counted.
+            if self._wait(self.period_s):
                 return
 
 

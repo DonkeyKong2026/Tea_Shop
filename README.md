@@ -111,4 +111,4 @@ When you add an image to the website, put it in `assets/images/` and reference i
 
 **Week 1:** Music code for the speaker system (since removed).
 
-**Week 2:** Turntable, heater, RGB LED and claw scripts. The turntable code now lives in `src/master/`, the claw was replaced by the arm code in `src/master/hardware/arm.py`, and the heater and LED were removed.
+**Week 2:** Turntable, heater, RGB LED and claw scripts. The turntable code now lives in `src/master/`, the claw was replaced by the arm code in `src/master/hardware/arm.py` (test it with `src/master/arm_test.py`), and the heater and LED were removed.

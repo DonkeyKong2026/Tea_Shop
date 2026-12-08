@@ -1,16 +1,54 @@
 """Shared data types and the small interfaces every part of the machine uses.
 
 The controller only knows these interfaces, never a specific device, so a real
-part, a placeholder, or a simulated part can be swapped in freely.
+part, a placeholder, or a simulated part can be swapped in freely. This module
+imports nothing else from the project, so every layer can depend on it.
 """
 from dataclasses import dataclass
+from enum import Enum
 from typing import Protocol
 
 
 @dataclass(frozen=True)
 class Drink:
+    """One order: which drink (0-based, menu order = pump order) and its name."""
+
     index: int
     name: str
+
+
+class StepKind(Enum):
+    """What a step of the drink sequence does. The touchscreen reacts to these, never to label text."""
+
+    PAYMENT = "payment"
+    DISPENSE_CUP = "dispense_cup"
+    TURN = "turn"
+    POUR = "pour"
+    ADD_MILK = "add_milk"
+    MOVE_TO_STAND = "move_to_stand"
+    SERVE = "serve"
+
+
+NOT_PROGRESS_STEPS = frozenset({StepKind.PAYMENT, StepKind.SERVE})
+
+
+@dataclass(frozen=True)
+class StepEvent:
+    """A step has started.
+
+    `number` and `total` count only the progress steps (all but PAYMENT and
+    SERVE), so the screen can show how far the drink has got. `number` is 0 for
+    steps that are not progress steps.
+    """
+
+    kind: StepKind
+    label: str
+    number: int
+    total: int
+
+
+class PaymentCancelled(Exception):
+    """The customer cancelled, or no card was tapped in time."""
 
 
 class Switch(Protocol):
@@ -19,26 +57,48 @@ class Switch(Protocol):
 
 
 class RangeSensor(Protocol):
-    def distance_m(self) -> float | None: ...   # one reading; None if no echo
+    def distance_m(self) -> float | None:
+        """One reading in metres; None if no echo came back."""
 
 
 class Rotator(Protocol):
-    def rotate_quarter(self) -> bool: ...   # True when the turn is finished
+    def rotate_quarter(self) -> bool:
+        """Turn 90 degrees; True when the turn is finished."""
 
 
 class Mover(Protocol):
-    def move(self) -> bool: ...   # True when the movement is finished
+    def move(self) -> bool:
+        """Do the part's whole movement; True when it is finished."""
+
+
+class CardReader(Protocol):
+    def arm(self) -> None:
+        """Start waiting for a new card tap."""
+
+    def update(self, distance_m: float | None) -> None:
+        """Feed one range reading; counts towards a tap only while armed."""
+
+    def cancel(self) -> None:
+        """Give up on the payment that is waiting."""
+
+    def wait_for_tap(self) -> bool:
+        """Block until a card is tapped. Raises PaymentCancelled on cancel or timeout."""
 
 
 class Step(Protocol):
-    name: str
+    kind: StepKind
+    label: str
 
-    def run(self, drink: Drink) -> bool: ...   # True when the step is finished
+    def run(self, drink: Drink) -> bool:
+        """Do the step for this drink; True when it is finished."""
 
 
 class EventSink(Protocol):
     def presence_changed(self, awake: bool) -> None: ...
-    def step_started(self, name: str) -> None: ...
+    def step_started(self, event: StepEvent) -> None: ...
     def drink_ready(self) -> None: ...
-    def drink_cancelled(self) -> None: ...               # payment cancelled or timed out
-    def drink_failed(self, message: str) -> None: ...   # the drink was stopped
+    def drink_cancelled(self) -> None:
+        """Payment was cancelled or timed out; nothing was made."""
+
+    def drink_failed(self, message: str) -> None:
+        """The drink was stopped by a fault."""

@@ -74,9 +74,9 @@ PINS = [
     Pin("SCREW_STEP", "screw", "cup screw driver STEP", "PI", SCREW_STEP),
     Pin("SCREW_DIR", "screw", "cup screw driver DIR", "PI", SCREW_DIR),
     Pin("ARM_SERVO", "3-axis arm", "gripper servo", "PI", ARM_SERVO),
-    Pin("PUMP_1", "pumps", "drink 1 pump enable", "MCP", MCP_PUMPS[0]),
-    Pin("PUMP_2", "pumps", "drink 2 pump enable", "MCP", MCP_PUMPS[1]),
-    Pin("PUMP_3", "pumps", "drink 3 pump enable", "MCP", MCP_PUMPS[2]),
+] + [
+    Pin(f"PUMP_{i + 1}", "pumps", f"drink {i + 1} pump enable", "MCP", pin) for i, pin in enumerate(MCP_PUMPS)
+] + [
     Pin("MILK", "pumps", "milk pump enable", "MCP", MCP_MILK),
     Pin("ARM_STEP_B", "3-axis arm", "base DRV8825 STEP", "MCP", MCP_ARM_STEP[0]),
     Pin("ARM_STEP_S", "3-axis arm", "shoulder DRV8825 STEP", "MCP", MCP_ARM_STEP[1]),

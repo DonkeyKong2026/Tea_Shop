@@ -22,7 +22,7 @@ sensor and no taps, the screen goes back to Sleep (never during a drink).
 ```bash
 cd src/master
 python3 pins.py          # once, after wiring: pin table + I2C check
-python3 -m hardware.arm  # once: test and calibrate the arm on its own
+python3 arm_test.py      # once: test and calibrate the arm on its own
 python3 main.py          # on the Pi
 python3 main.py --sim    # anywhere: P walks up / away, T taps a card
 python3 -m pytest -q     # tests, no Pi needed
@@ -35,19 +35,25 @@ on a Pi 5 also `pip install rpi-lgpio`. Enable I2C with `sudo raspi-config`.
 
 ## Calibrate on the real machine
 
-| What | Where | Default |
+Every value to tune is in `settings.py`; every pin is in `pins.py`.
+
+| What | `settings.py` | Default |
 |---|---|---|
-| Wake and card-tap distances | `main.py`: `WAKE_DISTANCE_M`, `TAP_DISTANCE_M` | 0.50 m, 0.05 m |
-| Payment timeout | `main.py`: `PAY_TIMEOUT_S` | 60 s |
-| Cup screw turn for one cup | `main.py`: `SCREW_STEPS`, `SCREW_STEP_DELAY_S` | 400 steps, 2 ms |
-| Drink and milk amounts | `main.py`: `PUMP_SECONDS`, `MILK_SECONDS` | 3 s, 2 s |
-| Pickup (turntable) and stand positions | `hardware/arm.py`: `PICKUP`, `STAND` | (300, -50, 50), (300, 50, 50) mm |
+| Wake and card-tap distances | `WAKE_DISTANCE_M`, `TAP_DISTANCE_M` | 0.50 m, 0.05 m |
+| Wake and tap readings needed, sleep delay | `WAKE_READINGS`, `TAP_READINGS`, `SLEEP_AFTER_S` | 5, 3, 60 s |
+| Payment timeout | `PAY_TIMEOUT_S` | 60 s |
+| Cup screw turn for one cup | `SCREW_STEPS`, `SCREW_STEP_DELAY_S` | 400 steps, 2 ms |
+| Drink and milk amounts | `PUMP_SECONDS`, `MILK_SECONDS` | 3 s, 2 s |
+| Pickup (turntable) and stand positions | `ARM_PICKUP_MM`, `ARM_STAND_MM` | (300, -50, 50), (300, 50, 50) mm |
+| Arm move times | `ARM_MOVE_S`, `ARM_CARRY_S` | 4 s, 6 s |
+| Screen frame rates (active, waiting) | `PI_FPS`, `SIM_FPS` | (12, 8), (40, 30) |
 | Drink names and order (drink 1 = pump 1) | `gui/menu.py` | Vietnamese Coffee, Pandan Milk Tea, Red Bean Milk Tea |
 | Separate card-tap sensor | `pins.py`: `CARD_SENSOR_PINS = (4, 19)` | `None`: one sensor does both |
 
 The arm counts steps from its START pose and has no limit switches: put it in
 that pose before starting the program. `python3 main.py` refuses to start if
-PICKUP or STAND is out of the arm's reach.
+the pickup or stand position is out of the arm's reach, or if the menu and the
+drink pumps don't match one to one.
 
 ## Wiring
 
@@ -113,29 +119,44 @@ LCD_25     display      PI 25      LCD reset
 5. Calibrate the touch (`xinput_calibrator`, or the overlay's `swapxy`/`invx`/`invy`
    parameters), then check that tapping each lantern selects that lantern.
 6. Walk up 5 times during the idle loop: each should wake within about 1 s. If not,
-   lower the idle frame rate in `gui/scene.py` (`IDLE_FPS`) or set `MAX_EMBERS = 0`.
+   lower the waiting frame rate (`PI_FPS` in `settings.py`) or set `MAX_EMBERS = 0` in `gui/effects.py`.
 
 The GUI is one 480×320 scene (`gui/scene.py`), capped at 12 fps on the Pi (8 fps on
 the idle, pay and error screens), because the SPI screen can't show more and the range
-finder needs the CPU. `--sim` runs at 40 fps (`SIM_FPS` in `main.py`) and is shown at ×2.
+finder needs the CPU. `--sim` runs at 40 fps and is shown at ×2.
 Each lantern carries its drink's emblem and sways like a breeze; they are pre-rendered
 at twice the screen resolution and rotated with smoothing so their edges don't flicker. The look is a Hội An evening:
 silk lanterns in each drink's colour (`gui/lanterns.py`), ochre shophouses, and a café
-counter faced with cement tiles, all drawn in code. The drink badges are drawn in
+counter faced with cement tiles, all drawn in code (`gui/backdrop.py`). The window
+that keeps the customer's state is `gui/window.py`. The drink badges are drawn in
 `gui/icons.py`; the cup (`cup.png`) and the sleeping cat are images in `gui/assets/`.
 Text is English, in Be Vietnam Pro (`gui/assets/fonts/`, SIL Open Font License).
 Drinks, their Vietnamese names and colours live in `gui/menu.py`.
 
 ## How it fits together
 
-| Folder | What's in it |
+| File or folder | What's in it |
 |---|---|
+| `interfaces.py` | the shared types and small interfaces every part uses (`Drink`, `StepKind`, `StepEvent`, `RangeSensor`, `Mover`, `CardReader`, `Step`, ...) |
 | `pins.py` | every pin, in one place |
-| `interfaces.py` | the small interfaces every part uses (`RangeSensor`, `Rotator`, `Mover`, `Step`, ...) |
+| `settings.py` | every value to tune, in one place |
 | `hardware/` | one class per real part (turntable, cup screw, pumps, arm, range finder), plus simulated parts |
 | `control/` | wake/sleep rules, card-tap payment, the drink sequence, the two threads |
 | `gui/` | the touchscreen and the bridge that passes thread updates to it |
-| `main.py` | builds the parts, sets the timings, and connects everything |
+| `main.py` | builds the parts from `pins.py` and `settings.py` and connects everything |
+| `arm_test.py` | runs the arm on its own |
+
+The layers only depend on each other in one direction, so a change in one can't
+break another:
+
+- `interfaces.py`, `pins.py` and `settings.py` import nothing from the project.
+- `control/`, `hardware/` and `gui/` each import only `interfaces.py` and their own folder.
+  None of them reads `pins.py` or `settings.py`: they take what they need as
+  constructor arguments.
+- Only `main.py` (and `arm_test.py`) import everything and pass the values in.
+
+`tests/test_architecture.py` checks these rules, so a change that breaks them
+fails the tests.
 
 Two background threads do the work. The **range thread** reads the range finder
 every 60 ms and uses each reading twice: to wake the screen, and, while a
@@ -144,13 +165,22 @@ at a time; every step must return `True` before the next one starts. The GUI
 never touches hardware: it hands the order to the sequence thread and redraws
 when the threads report back.
 
-To add a station, write a `Step` class (`name` + `run(drink) -> True`) and add
-it to `build_default_steps` in `control/drink_sequence.py`.
+Each step announces itself with a `StepEvent`: its `StepKind`, the text to show,
+and how far through the drink it is (`number` of `total`). The screen reacts to
+the kind, never to the text, and counts its progress dots from `total`. So:
+
+- **Add a station:** write a `Step` class (`kind`, `label`, `run(drink) -> True`)
+  and add it to `build_default_steps` in `control/drink_sequence.py`. The progress
+  dots follow on their own. Add a `StepKind` if it is a new kind of step.
+- **Rename a step's text:** change its `label`; nothing else depends on it.
+- **Add a drink:** add it to `gui/menu.py` and its pump's pin to `MCP_PUMPS` in
+  `pins.py` (the pin table follows). The lanterns re-space themselves, and the
+  program won't start if the drinks and pumps don't match.
 
 ## First run on the Pi (checklist)
 
 1. `python3 pins.py` → "No duplicate pins", MCP23017 found.
-2. With the arm in its START pose, `python3 -m hardware.arm` and a cup at PICKUP: it should land on the stand.
+2. With the arm in its START pose, `python3 arm_test.py` and a cup at the pickup point: it should land on the stand.
 3. `python3 main.py`, stand within 50 cm → welcome screen.
 4. Continue, pick a drink, ORDER, hold a card about 3 cm from the sensor → the drink starts.
 5. Check each part in turn: a cup drops, the table turns 90°, the right pump runs, the milk pump runs, the arm moves the cup.

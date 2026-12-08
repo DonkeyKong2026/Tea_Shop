@@ -6,7 +6,7 @@ Sleep: no close reading for `sleep_after_s`, and never while a drink is being ma
 
 
 class PresenceTracker:
-    def __init__(self, needed=5, sleep_after_s=60.0):
+    def __init__(self, needed: int, sleep_after_s: float):
         self.needed = needed
         self.sleep_after_s = sleep_after_s
         self.awake = False

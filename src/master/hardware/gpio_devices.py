@@ -2,13 +2,11 @@
 
 Call setup() once before creating any of these, and cleanup() once at exit.
 Every function that moves something returns True when it has finished.
-Wiring: see pins.py (run `python3 pins.py` for the table).
+Pin numbers are passed in by main.py from pins.py (run `python3 pins.py` for the table).
 """
 import time
 
 import RPi.GPIO as GPIO
-
-from pins import STEPPER_PINS, WAKE_ECHO, WAKE_TRIG
 
 
 def setup():
@@ -29,7 +27,7 @@ class Stepper:
                 (0, 1, 0, 1),   # A- B-
                 (1, 0, 0, 1)]   # A+ B-
 
-    def __init__(self, pins=STEPPER_PINS, steps=50, rpm=30, steps_per_rev=200):
+    def __init__(self, pins, steps=50, rpm=30, steps_per_rev=200):
         self.pins = pins
         self.steps = steps                        # 50 full steps = 90 degrees
         self.delay = 60 / (steps_per_rev * rpm)   # seconds per step
@@ -83,7 +81,7 @@ class DistanceSensor:
 
     SPEED_OF_SOUND = 343.0   # m/s
 
-    def __init__(self, trig=WAKE_TRIG, echo=WAKE_ECHO, timeout_s=0.03):
+    def __init__(self, trig, echo, timeout_s=0.03):
         self.trig = trig
         self.echo = echo
         self.timeout_s = timeout_s
