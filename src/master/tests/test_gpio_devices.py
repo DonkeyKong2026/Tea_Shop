@@ -44,6 +44,17 @@ def test_stepper_quarter_turn_returns_true_and_releases(gpio):
     assert stepper.state == 50 % 4
 
 
-def test_distance_timeout_is_not_close(gpio):
+def test_distance_timeout_is_none(gpio):
     _, devices = gpio
-    assert devices.DistanceSensor().is_close() is False
+    assert devices.DistanceSensor().distance_m() is None
+
+
+def test_screw_steps_forward_and_ends_low(gpio):
+    fake, devices = gpio
+    pulses = []
+    output = fake.output
+    fake.output = lambda pin, value: (pulses.append(value) if pin == 20 else None, output(pin, value))
+    screw = devices.StepDirStepper(step_pin=20, dir_pin=21, steps=7)
+    assert screw.move() is True
+    assert pulses.count(1) == 7
+    assert fake.levels[21] == 1 and fake.levels[20] == 0

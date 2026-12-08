@@ -29,6 +29,13 @@ STEPPER_PINS = (23, 27, 22, 26)   # DRV8833 AIN1, AIN2, BIN1, BIN2 (BIN2 moved f
 WAKE_TRIG = 5                     # HC-SR04 trigger (moved from 25: LCD reset)
 WAKE_ECHO = 6                     # HC-SR04 echo, voltage divider! (moved from 24: LCD data/command)
 
+# The wake sensor also reads card taps. For a second HC-SR04 just for card
+# taps, set this to (4, 19): trigger, echo (voltage divider on the echo).
+CARD_SENSOR_PINS = None
+
+SCREW_STEP = 20                   # cup screw stepper driver STEP
+SCREW_DIR = 21                    # cup screw stepper driver DIR
+
 ARM_SERVO = 12                    # 3-axis arm gripper servo (src/arm/cup_grab.py)
 
 # 3.5-inch SPI touchscreen (waveshare35a-style). Confirm against the board's back labels.
@@ -44,7 +51,8 @@ DISPLAY_PINS = {
 }
 
 # ---- MCP23017 pins (0 = GPA0 ... 15 = GPB7) ------------------------------
-MCP_POUR = 0                      # GPA0: pour pump/valve (placeholder)
+MCP_PUMPS = (0, 1, 2)             # GPA0-GPA2: drink pumps 1-3 (menu order)
+MCP_MILK = 3                      # GPA3: milk pump
 MCP_ARM_STEP = (8, 9, 10)         # GPB0-GPB2: 3-axis arm base, shoulder, elbow STEP
 MCP_ARM_DIR = (11, 12, 13)        # GPB3-GPB5: 3-axis arm base, shoulder, elbow DIR
 
@@ -59,12 +67,17 @@ PINS = [
     Pin("AIN2", "stepper", "turntable coil A-", "PI", STEPPER_PINS[1]),
     Pin("BIN1", "stepper", "turntable coil B+", "PI", STEPPER_PINS[2]),
     Pin("BIN2", "stepper", "turntable coil B-", "PI", STEPPER_PINS[3]),
-    Pin("WAKE_TRIG", "wake sensor", "HC-SR04 trigger", "PI", WAKE_TRIG),
+    Pin("WAKE_TRIG", "wake sensor", "HC-SR04 trigger (wake + card tap)", "PI", WAKE_TRIG),
     Pin("WAKE_ECHO", "wake sensor", "HC-SR04 echo (voltage divider!)", "PI", WAKE_ECHO),
-    Pin("SPARE_4", "spare", "tap-to-pay HC-SR04 trigger (future)", "PI", 4),
-    Pin("SPARE_19", "spare", "tap-to-pay HC-SR04 echo (future)", "PI", 19),
+    Pin("SPARE_4", "spare", "optional card-tap HC-SR04 trigger", "PI", 4),
+    Pin("SPARE_19", "spare", "optional card-tap HC-SR04 echo", "PI", 19),
+    Pin("SCREW_STEP", "screw", "cup screw driver STEP", "PI", SCREW_STEP),
+    Pin("SCREW_DIR", "screw", "cup screw driver DIR", "PI", SCREW_DIR),
     Pin("ARM_SERVO", "3-axis arm", "gripper servo", "PI", ARM_SERVO),
-    Pin("POUR", "pour", "pour pump/valve enable", "MCP", MCP_POUR),
+    Pin("PUMP_1", "pumps", "drink 1 pump enable", "MCP", MCP_PUMPS[0]),
+    Pin("PUMP_2", "pumps", "drink 2 pump enable", "MCP", MCP_PUMPS[1]),
+    Pin("PUMP_3", "pumps", "drink 3 pump enable", "MCP", MCP_PUMPS[2]),
+    Pin("MILK", "pumps", "milk pump enable", "MCP", MCP_MILK),
     Pin("ARM_STEP_B", "3-axis arm", "base DRV8825 STEP", "MCP", MCP_ARM_STEP[0]),
     Pin("ARM_STEP_S", "3-axis arm", "shoulder DRV8825 STEP", "MCP", MCP_ARM_STEP[1]),
     Pin("ARM_STEP_E", "3-axis arm", "elbow DRV8825 STEP", "MCP", MCP_ARM_STEP[2]),

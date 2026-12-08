@@ -1,4 +1,5 @@
 from control.drink_sequence import DrinkSequence, build_default_steps
+from control.payment import CardTap
 from hardware.sim import RecordingSink
 from interfaces import Drink
 from main import build_sim
@@ -7,9 +8,15 @@ from main import build_sim
 def test_sim_machine_full_drink_without_gui():
     sink = RecordingSink()
     machine = build_sim(sink, delay_s=0)
-    steps = build_default_steps(machine.turntable, machine.pour, sink)
-    assert DrinkSequence(steps, sink).run(Drink(0, "Drink 1")) is True
-    assert machine.turntable.turns == 4
+    card = CardTap(needed=1)
+    steps = build_default_steps(card, machine.screw, machine.turntable, machine.pumps,
+                                machine.milk, machine.arm, sink)
+    card.paid.set()
+    steps = steps[1:]   # skip the wait for a card tap
+    assert DrinkSequence(steps, sink).run(Drink(2, "Drink 3")) is True
+    assert machine.turntable.turns == 1
+    assert [pump.moves for pump in machine.pumps] == [0, 0, 1]
+    assert machine.milk.moves == 1 and machine.arm.moves == 1
     machine.safe_stop()
 
 

@@ -1,8 +1,35 @@
 """The drink-making sequence: a list of Steps run in order.
 
-To add a station (the real arm, payment...), write a new Step class with
-a `name` and a `run(drink) -> True`, and put it in the list in build_default_steps.
+Each step's run(drink) must return True before the next one starts. To add a
+station, write a Step class with a `name` and a `run(drink) -> True`, and put
+it in the list in build_default_steps.
 """
+
+PAYMENT_STEP = "Payment"
+SERVE_STEP = "Serving"
+
+
+class PaymentStep:
+    name = PAYMENT_STEP
+
+    def __init__(self, card):
+        self.card = card
+
+    def run(self, drink):
+        """Wait for a card tap. Raises PaymentCancelled if the customer cancels or walks off."""
+        self.card.arm()
+        return self.card.wait_for_tap()
+
+
+class MoveStep:
+    """Any part with a move() that returns True when it has finished."""
+
+    def __init__(self, name, mover):
+        self.name = name
+        self.mover = mover
+
+    def run(self, drink):
+        return self.mover.move()
 
 
 class RotateStep:
@@ -15,17 +42,19 @@ class RotateStep:
 
 
 class PourStep:
+    """Runs the pump for the chosen drink: drink 1 -> pump 1, and so on."""
+
     name = "Pouring tea"
 
-    def __init__(self, pour):
-        self.pour = pour
+    def __init__(self, pumps):
+        self.pumps = pumps
 
     def run(self, drink):
-        return self.pour.move()
+        return self.pumps[drink.index].move()
 
 
 class ServeStep:
-    name = "Serving"
+    name = SERVE_STEP
 
     def __init__(self, sink):
         self.sink = sink
@@ -35,13 +64,15 @@ class ServeStep:
         return True
 
 
-def build_default_steps(turntable, pour, sink):
+def build_default_steps(card, screw, turntable, pumps, milk, arm, sink):
+    """Pay, drop a cup, turn it to the pumps, pour the drink and milk, carry it to the stand."""
     return [
+        PaymentStep(card),
+        MoveStep("Dispensing cup", screw),
         RotateStep(turntable),
-        PourStep(pour),
-        RotateStep(turntable),
-        RotateStep(turntable),
-        RotateStep(turntable),
+        PourStep(pumps),
+        MoveStep("Adding milk", milk),
+        MoveStep("Moving cup to stand", arm),
         ServeStep(sink),
     ]
 

@@ -18,11 +18,13 @@ from gui.effects import Fireflies, Fireworks
 from gui.lanterns import LanternRow, idle_glow, idle_lit, lantern_at, select_kick
 from gui.screens import Screen
 
-IDLE_FPS = 8          # idle and error screens (protects the wake sensor timing)
-ACTIVE_FPS = 12       # menu, making, ready (the SPI screen can't show more)
+IDLE_FPS = 8          # idle, pay and error screens (protects the range finder timing)
+ACTIVE_FPS = 12       # welcome, menu, making, ready (the SPI screen can't show more)
 
 COUNTER_TOP = 214     # things stand on the counter at this height
 BREW_RECT = QRectF(338, 244, 126, 52)
+CANCEL_RECT = QRectF(338, 244, 126, 52)
+CONTINUE_RECT = QRectF(170, 262, 140, 46)
 RESET_RECT = QRectF(180, 204, 120, 46)
 
 # Art placement (image pixels -> screen).
@@ -37,13 +39,15 @@ FIREWORK_SPOTS = [(240, 72), (120, 88), (360, 80), (240, 96), (120, 64), (360, 1
 
 
 def fps_for(screen):
-    return ACTIVE_FPS if screen in (Screen.MENU, Screen.MAKING, Screen.READY) else IDLE_FPS
+    return ACTIVE_FPS if screen in (Screen.WELCOME, Screen.MENU, Screen.MAKING, Screen.READY) else IDLE_FPS
 
 
 class NightMarketScene(QWidget):
     touched = Signal()               # any tap, anywhere
+    continue_clicked = Signal()      # welcome: Continue
     lantern_tapped = Signal(int)     # menu: a lantern (or its label) was tapped
-    brew_clicked = Signal()
+    brew_clicked = Signal()          # menu: ORDER
+    cancel_clicked = Signal()        # pay: Cancel
     reset_clicked = Signal()
 
     def __init__(self, menu, parent=None):
@@ -107,7 +111,7 @@ class NightMarketScene(QWidget):
         dt = max(0.0, min(0.25, t - self.last))
         self.last = t
         self.lanterns.ease_towards(self.glow_targets(t), dt)
-        if self.screen in (Screen.SLEEP, Screen.MENU):
+        if self.screen in (Screen.SLEEP, Screen.WELCOME, Screen.MENU):
             self.fireflies.update(dt, t)
         if self.screen in (Screen.MAKING, Screen.READY):
             self.cup.advance(dt)
@@ -125,6 +129,10 @@ class NightMarketScene(QWidget):
         if self.screen is Screen.SLEEP:
             lit = idle_lit(t, n)
             return [idle_glow(t) if i == lit else 0.0 for i in range(n)]
+        if self.screen is Screen.WELCOME:
+            return [0.55] * n
+        if self.screen is Screen.PAY:
+            return [1.0 if i == self.chosen else 0.15 for i in range(n)]
         if self.screen is Screen.MENU:
             if self.selected is None:
                 return [0.55] * n
@@ -147,7 +155,11 @@ class NightMarketScene(QWidget):
     def mousePressEvent(self, event):
         x, y = self.to_logical(event.position())
         action = None
-        if self.screen is Screen.MENU:
+        if self.screen is Screen.WELCOME and CONTINUE_RECT.adjusted(-6, -6, 6, 6).contains(x, y):
+            action = self.continue_clicked.emit
+        elif self.screen is Screen.PAY and CANCEL_RECT.adjusted(-6, -6, 6, 6).contains(x, y):
+            action = self.cancel_clicked.emit
+        elif self.screen is Screen.MENU:
             index = lantern_at(x, y, len(self.menu))
             if index is not None:
                 action = lambda: self.lantern_tapped.emit(index)
@@ -174,7 +186,8 @@ class NightMarketScene(QWidget):
         kicks = [select_kick(t - self.select_time) if i == self.selected and self.select_time is not None
                  else 0.0 for i in range(len(self.menu))]
         draw = {
-            Screen.SLEEP: self._paint_idle, Screen.MENU: self._paint_menu,
+            Screen.SLEEP: self._paint_idle, Screen.WELCOME: self._paint_welcome,
+            Screen.MENU: self._paint_menu, Screen.PAY: self._paint_pay,
             Screen.MAKING: self._paint_making, Screen.READY: self._paint_ready, Screen.ERROR: self._paint_error,
         }[self.screen]
         draw(p, t, kicks)
@@ -211,6 +224,23 @@ class NightMarketScene(QWidget):
         lit = idle_lit(t, len(self.menu))
         self._tea_card(p, self.menu[lit], centred=True, alpha=self.lanterns.glow[lit])
 
+    def _paint_welcome(self, p, t, kicks):
+        self._draw_cat(p, t)
+        self.fireflies.draw(p, t, 0.8)
+        self.lanterns.draw(p, t, kicks, show_labels=True)
+        self._text(p, QRectF(0, 206, 480, 30), "Welcome!  いらっしゃいませ", look.font("serif", 22, True), look.PAPER)
+        self._text(p, QRectF(0, 238, 480, 18), "Fresh milk tea, made while you watch",
+                   look.font("sans", 12), look.GOLD)
+        self._button(p, CONTINUE_RECT, "Continue")
+
+    def _paint_pay(self, p, t, kicks):
+        tea = self.menu[self.chosen]
+        self.lanterns.draw(p, t, kicks, show_labels=False)
+        breathe = 0.5 + 0.5 * math.sin(2 * math.pi * t / 2.0)
+        self._caption(p, "Tap your card on the sensor", "カードをタッチしてください", 0.55 + 0.45 * breathe)
+        self._tea_card(p, tea, centred=False, alpha=1.0)
+        self._button(p, CANCEL_RECT, "Cancel")
+
     def _paint_menu(self, p, t, kicks):
         self._draw_cat(p, t)
         self.fireflies.draw(p, t, 0.6)
@@ -222,7 +252,7 @@ class NightMarketScene(QWidget):
                        look.font("sans", 12), look.GOLD)
         else:
             self._tea_card(p, self.menu[self.selected], centred=False, alpha=1.0)
-            self._button(p, BREW_RECT, "BREW  作る")
+            self._button(p, BREW_RECT, "ORDER  注文")
 
     def _paint_making(self, p, t, kicks):
         tea = self.menu[self.chosen]

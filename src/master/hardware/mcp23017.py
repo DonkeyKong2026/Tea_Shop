@@ -31,6 +31,11 @@ class Mcp23017:
         else:
             self.bus.write_byte(self.addr, OLATB, (self.latch >> 8) & 0xFF)
 
+    def write_bank_b(self, value):
+        """Set all eight GPB pins at once (bit 0 = GPB0), in one I2C write."""
+        self.latch = (self.latch & 0x00FF) | ((value & 0xFF) << 8)
+        self.bus.write_byte(self.addr, OLATB, value & 0xFF)
+
     def all_off(self):
         self.latch = 0
         self.bus.write_byte(self.addr, OLATA, 0x00)

@@ -3,6 +3,8 @@ import queue
 import threading
 import time
 
+from control.payment import PaymentCancelled
+
 
 class _LoopThread(threading.Thread):
     """A daemon thread that can be asked to stop."""
@@ -19,22 +21,33 @@ class _LoopThread(threading.Thread):
         return self._stop_event.wait(seconds)
 
 
-class PresenceThread(_LoopThread):
-    """Every period: one distance reading -> tracker -> publish wake/sleep changes."""
+class RangeThread(_LoopThread):
+    """Every period: one range reading, used both to wake the screen and to read card taps."""
 
-    def __init__(self, sensor, tracker, sink, is_busy, period_s=0.06):
+    def __init__(self, wake_sensor, card_sensor, tracker, card, sink, is_busy,
+                 wake_distance_m=0.5, period_s=0.06):
         super().__init__()
-        self.sensor = sensor
+        self.wake_sensor = wake_sensor
+        self.card_sensor = card_sensor
         self.tracker = tracker
+        self.card = card
         self.sink = sink
         self.is_busy = is_busy
+        self.wake_distance_m = wake_distance_m
         self.period_s = period_s
 
     def run(self):
         while not self._stop_event.is_set():
-            change = self.tracker.update(self.sensor.is_close(), time.monotonic(), self.is_busy())
+            distance = self.wake_sensor.distance_m()
+            if self.card_sensor is self.wake_sensor:
+                card_distance = distance
+            else:
+                card_distance = self.card_sensor.distance_m()
+            close = distance is not None and distance < self.wake_distance_m
+            change = self.tracker.update(close, time.monotonic(), self.is_busy())
             if change is not None:
                 self.sink.presence_changed(change)
+            self.card.update(card_distance)
             if self._wait(self.period_s):   # 60 ms so old echoes aren't counted
                 return
 
@@ -72,6 +85,8 @@ class SequenceThread(_LoopThread):
                 continue
             try:
                 self.sequence.run(drink, should_stop=self._stop_event.is_set)
+            except PaymentCancelled:
+                self.sink.drink_cancelled()
             except Exception:
                 self.sink.drink_failed("Something went wrong - please call staff")
                 try:

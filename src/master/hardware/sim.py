@@ -2,12 +2,26 @@
 import time
 
 
-class SimPresence:
-    def __init__(self, close=False):
-        self.close = close
+class SimRange:
+    """Range finder for --sim: nobody there, someone at 30 cm, or a card tap at 3 cm."""
 
-    def is_close(self):
-        return self.close
+    def __init__(self, distance_m=None):
+        self.distance_m_value = distance_m
+        self.tap_readings_left = 0
+
+    def toggle_person(self):
+        """Walk up to the machine, or walk away."""
+        self.distance_m_value = None if self.distance_m_value is not None else 0.3
+
+    def tap(self, readings=5):
+        """Hold a card at the sensor for the next few readings."""
+        self.tap_readings_left = readings
+
+    def distance_m(self):
+        if self.tap_readings_left > 0:
+            self.tap_readings_left -= 1
+            return 0.03
+        return self.distance_m_value
 
 
 class SimRotator:
@@ -49,6 +63,9 @@ class RecordingSink:
 
     def drink_ready(self):
         self.events.append(("drink_ready", ()))
+
+    def drink_cancelled(self):
+        self.events.append(("drink_cancelled", ()))
 
     def drink_failed(self, message):
         self.events.append(("drink_failed", (message,)))

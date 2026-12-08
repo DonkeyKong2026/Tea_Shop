@@ -9,36 +9,36 @@ from PySide6.QtGui import QColor, QLinearGradient, QPainterPath, QPen, QPolygonF
 
 from gui import look
 
-FILL = 0.75          # tea fills the cup to about 75 %
-TOTAL_STEPS = 5      # four turns and the pour (Serving is the READY screen)
+TEA_FILL = 0.5       # the drink pump fills the cup about half way
+FILL = 0.75          # milk tops it up to about 75 %
+TOTAL_STEPS = 5      # cup, turn, pour, milk, stand (Payment and Serving are their own screens)
 
 # stage -> (slide, fill, lid)
 TARGETS = [
-    (0.0, 0.0, 0.0),     # 0 nothing yet
-    (1.0, 0.0, 0.0),     # 1 cup slides to centre
-    (1.0, FILL, 0.0),    # 2 pouring tea
-    (1.0, FILL, 1.0),    # 3 lid and straw
+    (0.0, 0.0, 0.0),         # 0 nothing yet
+    (1.0, 0.0, 0.0),         # 1 cup drops in and slides to centre
+    (1.0, TEA_FILL, 0.0),    # 2 pouring the drink
+    (1.0, FILL, 0.0),        # 3 adding milk
+    (1.0, FILL, 1.0),        # 4 finished: lid and straw
 ]
-STEP_STAGE = {"Pouring tea": 2}
-TURN_STAGE = {1: 1, 4: 3}          # turns 2 and 3 hold
+STEP_STAGE = {"Dispensing cup": 1, "Pouring tea": 2, "Adding milk": 3}
+NOT_COUNTED = {"Payment", "Serving"}
 
 # seconds for each animation
 SLIDE_S, POUR_S, LID_S = 0.9, 2.5, 1.2
 
 JAPANESE = {
+    "Dispensing cup": "カップを用意しています",
+    "Turning": "回しています",
     "Pouring tea": "注いでいます",
+    "Adding milk": "ミルクを加えています",
+    "Moving cup to stand": "カップを運んでいます",
     "Serving": "お待たせしました",
 }
 
 
-def step_label(name, turns):
-    """Bilingual caption for a step. `turns` counts this step if it is a turn."""
-    if name.startswith("Turning"):
-        if turns <= 1:
-            return "Starting your drink / はじめます"
-        if turns >= 4:
-            return "Lid and straw / ふたとストロー"
-        return "Turning / 回しています"
+def step_label(name):
+    """Bilingual caption for a step."""
     jp = JAPANESE.get(name)
     return f"{name} / {jp}" if jp else name
 
@@ -49,7 +49,6 @@ class CupAnimation:
 
     def reset(self):
         self.stage = 0
-        self.turns = 0
         self.steps_done = 0
         self.label = ""
         self.slide = 0.0
@@ -57,16 +56,12 @@ class CupAnimation:
         self.lid = 0.0
 
     def on_step(self, name):
-        stage = self.stage
-        if name.startswith("Turning"):
-            self.turns += 1
-            stage = TURN_STAGE.get(self.turns, stage)
-        else:
-            stage = STEP_STAGE.get(name, stage)
-        if name != "Serving":
-            self.steps_done = min(TOTAL_STEPS, self.steps_done + 1)
-        self.stage = max(self.stage, stage)    # never backwards
-        self.label = step_label(name, self.turns)
+        """Move the animation on for a step that has just started."""
+        if name in NOT_COUNTED:
+            return
+        self.steps_done = min(TOTAL_STEPS, self.steps_done + 1)
+        self.stage = max(self.stage, STEP_STAGE.get(name, self.stage))    # never backwards
+        self.label = step_label(name)
 
     def targets(self):
         return TARGETS[self.stage]

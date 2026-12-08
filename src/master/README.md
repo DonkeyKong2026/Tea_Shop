@@ -1,16 +1,30 @@
 # Master controller (`src/master/`)
 
-One program that runs the whole machine from the touchscreen: wakes when
-someone walks up, takes the order, and runs the turntable → pour → serve
-sequence.
+One program that runs the whole machine from the touchscreen.
+
+## What a customer sees, and what the machine does
+
+| Stage | Screen | Moves on when | Hardware |
+|---|---|---|---|
+| Sleep | Lanterns light up one by one | The range finder reads under 50 cm five times in a row (or the screen is tapped) | Range finder pinged every 60 ms |
+| Welcome | "Welcome! いらっしゃいませ" | Continue is tapped | — |
+| Menu | Three lanterns, one per drink | A drink is tapped, then ORDER | The choice is stored as the drink number (0-2) |
+| Pay | "Tap your card on the sensor" | Three readings in a row under 5 cm on the range finder | Cancel, or 60 s without a tap, goes back to the menu |
+| Making | Cup animation and step caption | Each step finishes | Cup screw → quarter turn → pump 1-3 for the chosen drink → milk pump → arm carries the cup to the stand |
+| Ready | "Your drink is ready!" for 5 s | — | Back to Welcome for the next customer, or Sleep if nobody is there |
+
+If any step fails, every pump switches off, the turntable motor is released,
+and the screen asks staff to reset. After 60 s with nobody in front of the
+sensor and no taps, the screen goes back to Sleep (never during a drink).
 
 ## Run it
 
 ```bash
 cd src/master
 python3 pins.py          # once, after wiring: pin table + I2C check
+python3 -m hardware.arm  # once: test and calibrate the arm on its own
 python3 main.py          # on the Pi
-python3 main.py --sim    # anywhere (Windows too): press P to walk up / walk away
+python3 main.py --sim    # anywhere: P walks up / away, T taps a card
 python3 -m pytest -q     # tests, no Pi needed
 ```
 
@@ -19,16 +33,35 @@ Esc quits and turns everything off.
 Install: `pip install PySide6 smbus2 pytest`. RPi.GPIO is already on the Pi;
 on a Pi 5 also `pip install rpi-lgpio`. Enable I2C with `sudo raspi-config`.
 
-## Wiring changes from the old scripts
+## Calibrate on the real machine
+
+| What | Where | Default |
+|---|---|---|
+| Wake and card-tap distances | `main.py`: `WAKE_DISTANCE_M`, `TAP_DISTANCE_M` | 0.50 m, 0.05 m |
+| Payment timeout | `main.py`: `PAY_TIMEOUT_S` | 60 s |
+| Cup screw turn for one cup | `main.py`: `SCREW_STEPS`, `SCREW_STEP_DELAY_S` | 400 steps, 2 ms |
+| Drink and milk amounts | `main.py`: `PUMP_SECONDS`, `MILK_SECONDS` | 3 s, 2 s |
+| Pickup (turntable) and stand positions | `hardware/arm.py`: `PICKUP`, `STAND` | (300, -50, 50), (300, 50, 50) mm |
+| Drink names and order (drink 1 = pump 1) | `gui/menu.py` | Matcha, Hojicha, Brown sugar |
+| Separate card-tap sensor | `pins.py`: `CARD_SENSOR_PINS = (4, 19)` | `None`: one sensor does both |
+
+The arm counts steps from its START pose and has no limit switches: put it in
+that pose before starting the program. `python3 main.py` refuses to start if
+PICKUP or STAND is out of the arm's reach.
+
+## Wiring
 
 The 3.5-inch SPI touchscreen sits on the 40-pin header and uses GPIO 7–11 (SPI0),
 17 (touch IRQ), 24 (LCD data/command) and 25 (LCD reset). Everything else connects
 through a stacking header / pin extender.
 
-- Wake sensor TRIG: GPIO 23 → **GPIO 5**; ECHO: GPIO 24 → **GPIO 6** (keep the voltage divider).
-- Stepper BIN2: GPIO 17 → **GPIO 26** (AIN1 23, AIN2 27, BIN1 22 unchanged).
-- Spare pins for a future tap-to-pay HC-SR04: **GPIO 4 / 19**.
-- MCP23017 on the I2C bus with A0–A2 to GND (address 0x20). Pour = GPA0.
+- Range finder (HC-SR04): TRIG **GPIO 5**, ECHO **GPIO 6** through a voltage divider.
+- Turntable (DRV8833): AIN1 23, AIN2 27, BIN1 22, BIN2 26.
+- Cup screw (STEP/DIR driver such as a DRV8825 or A4988): STEP **GPIO 20**, DIR **GPIO 21**.
+- Arm claw servo: **GPIO 12**.
+- MCP23017 on the I2C bus with A0–A2 to GND (address 0x20). Pumps 1-3 on **GPA0-GPA2**,
+  milk pump on **GPA3** (each through a MOSFET or relay board, never straight from the chip).
+  Arm DRV8825 STEP on GPB0-GPB2, DIR on GPB3-GPB5.
 
 ## Pin table (`python3 pins.py`)
 
@@ -40,12 +73,17 @@ AIN1       stepper      PI 23      turntable coil A+
 AIN2       stepper      PI 27      turntable coil A-
 BIN1       stepper      PI 22      turntable coil B+
 BIN2       stepper      PI 26      turntable coil B-
-WAKE_TRIG  wake sensor  PI 5       HC-SR04 trigger
+WAKE_TRIG  wake sensor  PI 5       HC-SR04 trigger (wake + card tap)
 WAKE_ECHO  wake sensor  PI 6       HC-SR04 echo (voltage divider!)
-SPARE_4    spare        PI 4       tap-to-pay HC-SR04 trigger (future)
-SPARE_19   spare        PI 19      tap-to-pay HC-SR04 echo (future)
+SPARE_4    spare        PI 4       optional card-tap HC-SR04 trigger
+SPARE_19   spare        PI 19      optional card-tap HC-SR04 echo
+SCREW_STEP screw        PI 20      cup screw driver STEP
+SCREW_DIR  screw        PI 21      cup screw driver DIR
 ARM_SERVO  3-axis arm   PI 12      gripper servo
-POUR       pour         MCP GPA0   pour pump/valve enable
+PUMP_1     pumps        MCP GPA0   drink 1 pump enable
+PUMP_2     pumps        MCP GPA1   drink 2 pump enable
+PUMP_3     pumps        MCP GPA2   drink 3 pump enable
+MILK       pumps        MCP GPA3   milk pump enable
 ARM_STEP_B 3-axis arm   MCP GPB0   base DRV8825 STEP
 ARM_STEP_S 3-axis arm   MCP GPB1   shoulder DRV8825 STEP
 ARM_STEP_E 3-axis arm   MCP GPB2   elbow DRV8825 STEP
@@ -87,25 +125,26 @@ version if present. Teas live in `gui/menu.py`.
 | Folder | What's in it |
 |---|---|
 | `pins.py` | every pin, in one place |
-| `interfaces.py` | the small interfaces every part uses (`Switch`, `Rotator`, `Mover`, `Step`, ...) |
-| `hardware/` | one class per real part, plus placeholders and simulated parts |
-| `control/` | wake/sleep rules, the drink sequence, the two threads |
+| `interfaces.py` | the small interfaces every part uses (`RangeSensor`, `Rotator`, `Mover`, `Step`, ...) |
+| `hardware/` | one class per real part (turntable, cup screw, pumps, arm, range finder), plus simulated parts |
+| `control/` | wake/sleep rules, card-tap payment, the drink sequence, the two threads |
 | `gui/` | the touchscreen and the bridge that passes thread updates to it |
-| `main.py` | builds the parts and connects everything |
+| `main.py` | builds the parts, sets the timings, and connects everything |
 
-Every movement returns `True` when it's finished; the sequence only moves on after it does.
+Two background threads do the work. The **range thread** reads the range finder
+every 60 ms and uses each reading twice: to wake the screen, and, while a
+payment is waiting, to count card taps. The **sequence thread** runs one drink
+at a time; every step must return `True` before the next one starts. The GUI
+never touches hardware: it hands the order to the sequence thread and redraws
+when the threads report back.
 
-## Adding the real pump (or any new station)
-
-1. Write a class in `hardware/` with `move()` that returns `True` when done.
-2. In `main.py` `build_real`, replace the pour's `PlaceholderMover` with it.
-
-To add a whole new station (payment, the arm), write a `Step` class
-(`name` + `run(drink) -> True`) and add it to `build_default_steps` in
-`control/drink_sequence.py`.
+To add a station, write a `Step` class (`name` + `run(drink) -> True`) and add
+it to `build_default_steps` in `control/drink_sequence.py`.
 
 ## First run on the Pi (checklist)
 
 1. `python3 pins.py` → "No duplicate pins", MCP23017 found.
-2. `python3 main.py`, walk up → screen wakes.
-3. Order a drink: a quarter turn, GPA0 switches on for the pour (LED or meter), then three more quarter turns.
+2. With the arm in its START pose, `python3 -m hardware.arm` and a cup at PICKUP: it should land on the stand.
+3. `python3 main.py`, stand within 50 cm → welcome screen.
+4. Continue, pick a drink, ORDER, hold a card about 3 cm from the sensor → the drink starts.
+5. Check each part in turn: a cup drops, the table turns 90°, the right pump runs, the milk pump runs, the arm moves the cup.

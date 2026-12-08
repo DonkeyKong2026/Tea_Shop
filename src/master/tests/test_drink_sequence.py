@@ -3,38 +3,69 @@ import time
 import pytest
 
 from control.drink_sequence import DrinkSequence, build_default_steps
+from control.payment import PaymentCancelled
 from control.threads import SequenceThread
-from hardware.placeholders import PlaceholderMover
+from hardware.pumps import Pump
 from hardware.sim import RecordingSink, SimMover, SimRotator
 from interfaces import Drink
 
-DRINK = Drink(0, "Drink 1")
+DRINK = Drink(1, "Drink 2")
 
 
-def default_steps(sink, mover_delay=0.0):
-    rotator = SimRotator(delay_s=0)
-    steps = build_default_steps(rotator, SimMover(mover_delay), sink)
-    return steps, rotator
+class FakeCard:
+    """Card reader that pays at once, or cancels if told to."""
+
+    def __init__(self, cancel=False):
+        self.cancel = cancel
+        self.armed = 0
+
+    def arm(self):
+        self.armed += 1
+
+    def wait_for_tap(self):
+        if self.cancel:
+            raise PaymentCancelled("Payment cancelled")
+        return True
+
+
+def default_steps(sink, mover_delay=0.0, card=None):
+    """The real step list with simulated parts; returns the steps and the parts."""
+    parts = {
+        "card": card or FakeCard(),
+        "screw": SimMover(mover_delay),
+        "turntable": SimRotator(delay_s=0),
+        "pumps": [SimMover(0), SimMover(0), SimMover(0)],
+        "milk": SimMover(0),
+        "arm": SimMover(0),
+    }
+    steps = build_default_steps(parts["card"], parts["screw"], parts["turntable"], parts["pumps"],
+                                parts["milk"], parts["arm"], sink)
+    return steps, parts
 
 
 def test_default_steps_order():
     steps, _ = default_steps(RecordingSink())
-    assert [s.name for s in steps] == ["Turning", "Pouring tea", "Turning", "Turning", "Turning", "Serving"]
+    assert [s.name for s in steps] == ["Payment", "Dispensing cup", "Turning", "Pouring tea",
+                                       "Adding milk", "Moving cup to stand", "Serving"]
 
 
-def test_every_step_returns_true():
-    steps, _ = default_steps(RecordingSink())
-    for step in steps:
-        assert step.run(DRINK) is True
-
-
-def test_sequence_runs_four_quarter_turns_and_reports_ready():
+def test_sequence_runs_every_part_once_and_reports_ready():
     sink = RecordingSink()
-    steps, rotator = default_steps(sink)
+    steps, parts = default_steps(sink)
     assert DrinkSequence(steps, sink).run(DRINK) is True
-    assert rotator.turns == 4
+    assert parts["card"].armed == 1
+    assert parts["screw"].moves == 1
+    assert parts["turntable"].turns == 1
+    assert parts["milk"].moves == 1
+    assert parts["arm"].moves == 1
     assert sink.events[-1] == ("drink_ready", ())
-    assert [n for n, _ in sink.events].count("step_started") == 6
+
+
+def test_pour_uses_the_pump_for_the_chosen_drink():
+    for index in range(3):
+        steps, parts = default_steps(RecordingSink())
+        DrinkSequence(steps, RecordingSink()).run(Drink(index, "x"))
+        assert [pump.moves for pump in parts["pumps"]] == [1 if i == index else 0 for i in range(3)]
 
 
 class FalseStep:
@@ -67,14 +98,16 @@ class RecordingSwitch:
         self.calls.append("off")
 
 
-def test_placeholder_switches_output():
+def test_pump_switches_output_on_then_off():
     output = RecordingSwitch()
-    assert PlaceholderMover("pour", 0, output).move() is True
+    assert Pump("milk", output, 0).move() is True
     assert output.calls == ["on", "off"]
 
 
-def test_placeholder_without_output():
-    assert PlaceholderMover("pour", 0).move() is True
+def wait_idle(thread):
+    deadline = time.monotonic() + 2
+    while thread.busy and time.monotonic() < deadline:
+        time.sleep(0.01)
 
 
 def test_submit_rejects_second_order_while_busy():
@@ -87,25 +120,32 @@ def test_submit_rejects_second_order_while_busy():
     thread.stop()
 
 
+def test_cancelled_payment_reports_cancel_and_moves_nothing():
+    sink = RecordingSink()
+    steps, parts = default_steps(sink, card=FakeCard(cancel=True))
+    stops = []
+    thread = SequenceThread(DrinkSequence(steps, sink), sink, safe_stop=lambda: stops.append(1))
+    thread.start()
+    thread.submit(DRINK)
+    wait_idle(thread)
+    thread.stop()
+    names = [n for n, _ in sink.events]
+    assert "drink_cancelled" in names and "drink_failed" not in names
+    assert parts["screw"].moves == 0
+    assert stops == []
+
+
 def test_failure_calls_safe_stop_and_reports_error():
     sink = RecordingSink()
     stops = []
     thread = SequenceThread(DrinkSequence([RaisingStep()], sink), sink, safe_stop=lambda: stops.append(1))
     thread.start()
     assert thread.submit(DRINK) is True
-    deadline = time.monotonic() + 1
-    while thread.busy and time.monotonic() < deadline:
-        time.sleep(0.01)
+    wait_idle(thread)
     thread.stop()
     assert stops == [1]
     assert "drink_failed" in [n for n, _ in sink.events]
     assert thread.busy is False
-
-
-def wait_idle(thread):
-    deadline = time.monotonic() + 2
-    while thread.busy and time.monotonic() < deadline:
-        time.sleep(0.01)
 
 
 def test_failing_safe_stop_still_reports_and_keeps_thread_alive():
@@ -128,7 +168,7 @@ def test_failing_safe_stop_still_reports_and_keeps_thread_alive():
 
 def test_stop_interrupts_drink_between_steps():
     sink = RecordingSink()
-    steps, rotator = default_steps(sink, mover_delay=0.2)
+    steps, parts = default_steps(sink, mover_delay=0.2)
     stops = []
     thread = SequenceThread(DrinkSequence(steps, sink), sink, safe_stop=lambda: stops.append(1))
     thread.start()
@@ -137,5 +177,5 @@ def test_stop_interrupts_drink_between_steps():
     thread.stop()
     thread.join(timeout=1)
     assert not thread.is_alive()
-    assert rotator.turns < 4
+    assert parts["turntable"].turns == 0
     assert stops == [1]

@@ -55,15 +55,37 @@ class Stepper:
         self._set_coils((0, 0, 0, 0))
 
 
+class StepDirStepper:
+    """A stepper on a STEP/DIR driver (DRV8825 or A4988), used for the cup screw."""
+
+    def __init__(self, step_pin, dir_pin, steps, step_delay_s=0.002, forward=True):
+        self.step_pin = step_pin
+        self.dir_pin = dir_pin
+        self.steps = steps
+        self.step_delay_s = step_delay_s
+        self.forward = forward
+        GPIO.setup(step_pin, GPIO.OUT, initial=GPIO.LOW)
+        GPIO.setup(dir_pin, GPIO.OUT, initial=GPIO.LOW)
+
+    def move(self):
+        """Turn the configured number of steps in the forward direction."""
+        GPIO.output(self.dir_pin, GPIO.HIGH if self.forward else GPIO.LOW)
+        for _ in range(self.steps):
+            GPIO.output(self.step_pin, GPIO.HIGH)
+            time.sleep(self.step_delay_s / 2)
+            GPIO.output(self.step_pin, GPIO.LOW)
+            time.sleep(self.step_delay_s / 2)
+        return True
+
+
 class DistanceSensor:
-    """HC-SR04 used to wake the screen. One reading per is_close() call."""
+    """HC-SR04 ultrasonic range finder. One measurement per distance_m() call."""
 
     SPEED_OF_SOUND = 343.0   # m/s
 
-    def __init__(self, trig=WAKE_TRIG, echo=WAKE_ECHO, limit_m=1.0, timeout_s=0.03):
+    def __init__(self, trig=WAKE_TRIG, echo=WAKE_ECHO, timeout_s=0.03):
         self.trig = trig
         self.echo = echo
-        self.limit_m = limit_m
         self.timeout_s = timeout_s
         GPIO.setup(trig, GPIO.OUT, initial=GPIO.LOW)
         GPIO.setup(echo, GPIO.IN)
@@ -87,7 +109,3 @@ class DistanceSensor:
         if end is None:
             return None
         return (end - start) * self.SPEED_OF_SOUND / 2
-
-    def is_close(self):
-        distance = self.distance_m()
-        return distance is not None and distance < self.limit_m

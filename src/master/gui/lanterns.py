@@ -8,8 +8,9 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
 
 from gui import look
+from gui.menu import MENU
 
-COLUMN_W = 120            # each lantern owns a 120 px column (4 x 120 = 480)
+COLUMN_W = look.WIDTH / len(MENU)     # each lantern owns an equal column of the screen
 
 # lantern.png: content box in the image, and where its paper body is (image pixels)
 ART_BOX = (42, 0, 65, 149)            # x, y, w, h of the visible lantern
@@ -54,14 +55,14 @@ def label_y(i):
     return wire_y(column_centre(i)) + HANG_H + 3
 
 
-def lantern_at(x, y, count=4):
+def lantern_at(x, y, count=len(MENU)):
     """Index of the lantern whose column (lantern + label) contains the tap, else None."""
     if not (HIT_TOP <= y <= HIT_BOTTOM) or not (0 <= x < COLUMN_W * count):
         return None
     return int(x // COLUMN_W)
 
 
-def idle_lit(t, count=4, period=IDLE_PERIOD):
+def idle_lit(t, count=len(MENU), period=IDLE_PERIOD):
     """Which lantern is lit at time t in the attract loop."""
     return int(t // period) % count
 

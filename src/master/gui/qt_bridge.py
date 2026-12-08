@@ -10,6 +10,7 @@ class QtBridge(QObject):
     presence = Signal(bool)
     step = Signal(str)
     ready = Signal()
+    cancelled = Signal()
     drink_failed_signal = Signal(str)
 
     def presence_changed(self, awake):
@@ -20,6 +21,9 @@ class QtBridge(QObject):
 
     def drink_ready(self):
         self.ready.emit()
+
+    def drink_cancelled(self):
+        self.cancelled.emit()
 
     def drink_failed(self, message):
         self.drink_failed_signal.emit(message)

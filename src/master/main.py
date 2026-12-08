@@ -1,7 +1,7 @@
 """Master controller for the Tea Shop machine.
 
 Run on the Pi:       python3 main.py
-Run anywhere (demo): python3 main.py --sim     (press P to walk up / walk away)
+Run anywhere (demo): python3 main.py --sim     (P: walk up / walk away, T: tap a card)
 Esc quits and turns everything off.
 
 This is the only file that builds real (or simulated) devices and connects them
@@ -14,20 +14,27 @@ from dataclasses import dataclass
 from typing import Callable
 
 from control.drink_sequence import DrinkSequence, build_default_steps
+from control.payment import CardTap
 from control.presence_tracker import PresenceTracker
-from control.threads import PresenceThread, SequenceThread
+from control.threads import RangeThread, SequenceThread
 from gui.menu import MENU
-from hardware.placeholders import PlaceholderMover
 
-DRINKS = MENU          # the teas (name, kanji, colours, one-liner) live in gui/menu.py
+DRINKS = MENU          # drink 1-3 (pumps 1-3, in this order) live in gui/menu.py
 
 # Command to power the display on at start, or None.
 # Example (Raspberry Pi OS Bookworm): ["wlr-randr", "--output", "HDMI-A-1", "--on"]
 SCREEN_ON_CMD = None
 SIM_SCALE = 2          # --sim shows the 480x320 screen at x2
 
-# How long the placeholder pour "runs" (seconds)
-POUR_SECONDS = 3.0
+WAKE_DISTANCE_M = 0.50     # someone this close wakes the screen
+TAP_DISTANCE_M = 0.05      # a card this close counts as paying
+PAY_TIMEOUT_S = 60.0       # give up on a payment after this long
+
+# Calibrate these on the real machine.
+SCREW_STEPS = 400          # steps the cup screw turns to drop one cup
+SCREW_STEP_DELAY_S = 0.002
+PUMP_SECONDS = 3.0         # drink pumps 1-3
+MILK_SECONDS = 2.0         # milk pump (pump 4)
 
 
 def run_all(actions):
@@ -48,47 +55,75 @@ def install_signal_handlers(quit_app):
 
 @dataclass
 class Machine:
-    presence: object
+    wake_sensor: object
+    card_sensor: object
+    screw: object
     turntable: object
-    pour: object
+    pumps: list
+    milk: object
+    arm: object
     safe_stop: Callable[[], None]
     cleanup: Callable[[], None]
 
 
 def build_sim(sink, delay_s=None):
-    from hardware.sim import SimMover, SimPresence, SimRotator
+    """Simulated parts for --sim and the tests."""
+    from hardware.sim import SimMover, SimRange, SimRotator
 
     turn_s = 0.3 if delay_s is None else delay_s
     move_s = 0.8 if delay_s is None else delay_s
+    sensor = SimRange()
     turntable = SimRotator(turn_s)
 
     def safe_stop():
         run_all([turntable.release])
 
-    return Machine(SimPresence(), turntable, SimMover(move_s), safe_stop, safe_stop)
+    return Machine(
+        wake_sensor=sensor,
+        card_sensor=sensor,
+        screw=SimMover(move_s),
+        turntable=turntable,
+        pumps=[SimMover(move_s) for _ in DRINKS],
+        milk=SimMover(move_s),
+        arm=SimMover(move_s),
+        safe_stop=safe_stop,
+        cleanup=safe_stop,
+    )
 
 
 def build_real(sink):
+    """The real parts on the Pi's GPIO pins and the MCP23017 extender."""
     from hardware import gpio_devices
+    from hardware.arm import Arm
     from hardware.i2c_bus import I2cBus
     from hardware.mcp23017 import Mcp23017
-    from pins import MCP_POUR
+    from hardware.pumps import Pump
+    from pins import CARD_SENSOR_PINS, MCP_MILK, MCP_PUMPS, SCREW_DIR, SCREW_STEP
 
     gpio_devices.setup()
-    bus = I2cBus()
-    mcp = Mcp23017(bus)
+    mcp = Mcp23017(I2cBus())
     stepper = gpio_devices.Stepper()
+    wake_sensor = gpio_devices.DistanceSensor()
+    if CARD_SENSOR_PINS is None:
+        card_sensor = wake_sensor
+    else:
+        card_sensor = gpio_devices.DistanceSensor(*CARD_SENSOR_PINS)
+    arm = Arm(mcp)
 
     def safe_stop():
         run_all([mcp.all_off, stepper.release])
 
     def cleanup():
-        run_all([safe_stop, gpio_devices.cleanup])
+        run_all([safe_stop, arm.stop, gpio_devices.cleanup])
 
     return Machine(
-        presence=gpio_devices.DistanceSensor(),
+        wake_sensor=wake_sensor,
+        card_sensor=card_sensor,
+        screw=gpio_devices.StepDirStepper(SCREW_STEP, SCREW_DIR, SCREW_STEPS, SCREW_STEP_DELAY_S),
         turntable=stepper,
-        pour=PlaceholderMover("pour", POUR_SECONDS, mcp.output(MCP_POUR)),
+        pumps=[Pump(f"pump {i + 1}", mcp.output(pin), PUMP_SECONDS) for i, pin in enumerate(MCP_PUMPS)],
+        milk=Pump("milk", mcp.output(MCP_MILK), MILK_SECONDS),
+        arm=arm,
         safe_stop=safe_stop,
         cleanup=cleanup,
     )
@@ -99,10 +134,13 @@ class App:
     app: object
     window: object
     machine: Machine
+    card: CardTap
     threads: list
     heartbeat: object
 
     def shutdown(self):
+        """Stop the threads (ending any payment that is waiting), then switch everything off."""
+        self.card.cancel()
         for thread in self.threads:
             thread.stop()
         self.threads[0].join(timeout=10)   # a drink stops at the next step boundary
@@ -127,24 +165,25 @@ def build_app(sim):
     bridge = QtBridge()
     machine = build_sim(bridge) if sim else build_real(bridge)
 
-    steps = build_default_steps(machine.turntable, machine.pour, bridge)
+    card = CardTap(TAP_DISTANCE_M, timeout_s=PAY_TIMEOUT_S)
+    steps = build_default_steps(card, machine.screw, machine.turntable, machine.pumps,
+                                machine.milk, machine.arm, bridge)
     sequence_thread = SequenceThread(DrinkSequence(steps, bridge), bridge, machine.safe_stop)
     threads = [
         sequence_thread,
-        PresenceThread(machine.presence, PresenceTracker(), bridge,
-                       is_busy=lambda: sequence_thread.busy),
+        RangeThread(machine.wake_sensor, machine.card_sensor, PresenceTracker(), card, bridge,
+                    is_busy=lambda: sequence_thread.busy, wake_distance_m=WAKE_DISTANCE_M),
     ]
 
     keys = {}
     if sim:
-        def toggle_presence():
-            machine.presence.close = not machine.presence.close
-        keys[Qt.Key_P] = toggle_presence
+        keys[Qt.Key_P] = machine.wake_sensor.toggle_person
+        keys[Qt.Key_T] = machine.card_sensor.tap
 
-    window = BobaWindow(bridge, sequence_thread.submit, DRINKS, SCREEN_ON_CMD, keys)
+    window = BobaWindow(bridge, sequence_thread.submit, card.cancel, DRINKS, SCREEN_ON_CMD, keys)
     for thread in threads:
         thread.start()
-    return App(app, window, machine, threads, heartbeat)
+    return App(app, window, machine, card, threads, heartbeat)
 
 
 def main(argv=None):

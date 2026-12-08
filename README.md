@@ -1,11 +1,6 @@
 # Tea_Shop: Diddy Kong Instrumentation Co.
 
-Our final project for Scientific Instrumentation (PHYS-351). It's a Raspberry Pi tea station with:
-- a touchscreen that wakes when someone walks up
-- a stepper-driven turntable
-- a liquid dispenser
-- a 3-axis arm (stepper motors) with a servo claw
-- a tap-to-pay step that uses an ultrasonic sensor
+Our final project for Scientific Instrumentation (PHYS-351). It's a Raspberry Pi milk tea machine. A customer walks up, picks one of three drinks on the touchscreen, and pays by tapping a card on the range finder. The machine then drops a cup with the screw dispenser, turns it to the pumps on the turntable, pours the drink and milk, and the 3-axis arm carries the cup to the stand.
 
 Our project journal is published with GitHub Pages at <https://donkeykong2026.github.io/Tea_Shop/>, served from `index.html`.
 
@@ -13,24 +8,20 @@ Our project journal is published with GitHub Pages at <https://donkeykong2026.gi
 
 ```
 index.html              Project journal website (served by GitHub Pages; keep it at the root)
-src/
-  master/               Main program: touchscreen, wake sensor, turntable, pour, drink sequence
-  arm/                  3-axis arm: stepper motors for movement, servo for the claw
-  payment/              HC-SR04 ultrasonic "tap card to pay" reader
+src/master/             The program that runs the machine (see src/master/README.md)
 docs/cad/               CAD drawings (PDF)
 assets/images/          Images used by the website
 ```
 
-## Subsystems
+## How it works
 
-### Master controller (`src/master/`)
-One program that runs the machine from the touchscreen: it wakes when someone walks up, takes the order, and runs the turntable and pour sequence. See `src/master/README.md`.
+1. **Wake:** the HC-SR04 range finder sees someone within 50 cm, and the touchscreen shows a welcome screen.
+2. **Order:** Continue opens the menu; the customer taps one of three drinks, then ORDER.
+3. **Pay:** the screen asks for a card. Holding a card within 5 cm of the same range finder for three readings counts as paying (Cancel, or 60 s without a tap, returns to the menu).
+4. **Make:** the cup screw drops a cup, the turntable turns a quarter turn to the pumps, the chosen drink's pump (1-3) runs, then the milk pump (4).
+5. **Serve:** the arm picks the cup up from the turntable and sets it down on the stand.
 
-### Arm (`src/arm/`)
-- `cup_grab.py`: the only arm code. It moves the base, shoulder and elbow stepper motors (DRV8825 drivers on the MCP23017 extender) to pick up a cup, and opens and closes the claw with the MG90S servo on GPIO 12. Set the cup position at the top of the file.
-
-### Payment (`src/payment/`)
-- `card_reader.py`: reads an HC-SR04 ultrasonic sensor and counts a "card tap" when something is held within 10 cm for 3 readings in a row. It is not connected to the main program yet. Run it on its own (`python3 card_reader.py`) to print live distances and test the wiring.
+## HC-SR04 wiring
 
 | HC-SR04 pin | Raspberry Pi (BCM) |
 |---|---|
@@ -57,24 +48,24 @@ Pi pins are BCM GPIO numbers. "Header" is the physical pin on the 40-pin header.
 | 1 | 28 | Do not use (HAT ID EEPROM) |
 | 2 | 3 | I2C SDA: MCP23017 GPIO extender |
 | 3 | 5 | I2C SCL: MCP23017 GPIO extender |
-| 4 | 7 | Free: spare for future tap-to-pay HC-SR04 trigger |
-| 5 | 29 | HC-SR04 wake sensor TRIG |
-| 6 | 31 | HC-SR04 wake sensor ECHO (through the voltage divider) |
+| 4 | 7 | Free: optional second HC-SR04 for card taps (trigger) |
+| 5 | 29 | HC-SR04 range finder TRIG (wake + card tap) |
+| 6 | 31 | HC-SR04 range finder ECHO (through the voltage divider) |
 | 7 | 26 | Touchscreen SPI0 CE1 (touch chip select) |
 | 8 | 24 | Touchscreen SPI0 CE0 (LCD chip select) |
 | 9 | 21 | Touchscreen SPI0 MISO |
 | 10 | 19 | Touchscreen SPI0 MOSI |
 | 11 | 23 | Touchscreen SPI0 SCLK |
-| 12 | 32 | 3-axis arm claw servo (MG90S) signal (`src/arm/cup_grab.py`) |
+| 12 | 32 | 3-axis arm claw servo (MG90S) signal |
 | 13 | 33 | Free |
 | 14 | 8 | Free (UART TX) |
 | 15 | 10 | Free (UART RX) |
 | 16 | 36 | Free |
 | 17 | 11 | Touchscreen touch IRQ |
 | 18 | 12 | Free |
-| 19 | 35 | Free: spare for future tap-to-pay HC-SR04 echo |
-| 20 | 38 | Free |
-| 21 | 40 | Free |
+| 19 | 35 | Free: optional second HC-SR04 for card taps (echo, through a divider) |
+| 20 | 38 | Cup screw stepper driver STEP |
+| 21 | 40 | Cup screw stepper driver DIR |
 | 22 | 15 | Turntable DRV8833 BIN1 |
 | 23 | 16 | Turntable DRV8833 AIN1 |
 | 24 | 18 | Touchscreen LCD data/command |
@@ -86,8 +77,11 @@ Pi pins are BCM GPIO numbers. "Header" is the physical pin on the 40-pin header.
 
 | Pin | Chip pin | Connected to |
 |---|---|---|
-| GPA0 | 21 | Pour pump/valve enable (placeholder) |
-| GPA1-GPA7 | 22-28 | Free |
+| GPA0 | 21 | Pump 1 (drink 1) enable |
+| GPA1 | 22 | Pump 2 (drink 2) enable |
+| GPA2 | 23 | Pump 3 (drink 3) enable |
+| GPA3 | 24 | Pump 4 (milk) enable |
+| GPA4-GPA7 | 25-28 | Free |
 | GPB0 | 1 | 3-axis arm base DRV8825 STEP |
 | GPB1 | 2 | 3-axis arm shoulder DRV8825 STEP |
 | GPB2 | 3 | 3-axis arm elbow DRV8825 STEP |
@@ -117,4 +111,4 @@ When you add an image to the website, put it in `assets/images/` and reference i
 
 **Week 1:** Music code for the speaker system (since removed).
 
-**Week 2:** Turntable, heater, RGB LED and claw scripts. The turntable code now lives in `src/master/`, the claw was replaced by `src/arm/cup_grab.py`, and the heater and LED were removed.
+**Week 2:** Turntable, heater, RGB LED and claw scripts. The turntable code now lives in `src/master/`, the claw was replaced by the arm code in `src/master/hardware/arm.py`, and the heater and LED were removed.

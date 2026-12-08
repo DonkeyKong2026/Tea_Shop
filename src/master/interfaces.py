@@ -18,8 +18,8 @@ class Switch(Protocol):
     def off(self) -> None: ...
 
 
-class PresenceSensor(Protocol):
-    def is_close(self) -> bool: ...   # one raw reading
+class RangeSensor(Protocol):
+    def distance_m(self) -> float | None: ...   # one reading; None if no echo
 
 
 class Rotator(Protocol):
@@ -40,4 +40,5 @@ class EventSink(Protocol):
     def presence_changed(self, awake: bool) -> None: ...
     def step_started(self, name: str) -> None: ...
     def drink_ready(self) -> None: ...
+    def drink_cancelled(self) -> None: ...               # payment cancelled or timed out
     def drink_failed(self, message: str) -> None: ...   # the drink was stopped
