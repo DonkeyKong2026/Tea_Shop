@@ -1,0 +1,59 @@
+{
+ "spritecook_project": "Tea Shop Night Market (99ad7725-b13a-4cf1-9b5f-f64f74ad6f6e)",
+ "assets": [
+  {
+   "label": "backdrop",
+   "asset_id": "71cc5de1-ad5a-4214-8ee9-0c040a2da170",
+   "file": "backdrop.png",
+   "sha12": "b4f13c7bd52e"
+  },
+  {
+   "label": "lantern",
+   "asset_id": "24420ca4-6666-4c8f-a461-0f8f2a12949b",
+   "file": "lantern.png",
+   "sha12": "125d56ca63cc"
+  },
+  {
+   "label": "counter",
+   "asset_id": "565818dc-89c2-4089-80fa-523ab7130341",
+   "file": "counter.png",
+   "sha12": "39ccd9e0058f"
+  },
+  {
+   "label": "brazier",
+   "asset_id": "1e25c46d-29a3-41bc-bda2-d059d731eb6a",
+   "file": "brazier.png",
+   "sha12": "c3ead78e56c7"
+  },
+  {
+   "label": "cup",
+   "asset_id": "7a293f8f-9e00-4953-b52d-47540d81350a",
+   "file": "cup.png",
+   "sha12": "1fbe522e40f5"
+  },
+  {
+   "label": "pearl",
+   "asset_id": "1a072022-66fc-40e7-8752-6bec404d2d78",
+   "file": "pearl.png",
+   "sha12": "347edff2da13"
+  },
+  {
+   "label": "cat",
+   "asset_id": "4a01f4bb-6764-47b8-8554-6f3f0f68d008",
+   "file": "cat.png",
+   "sha12": "6eefcff55790"
+  },
+  {
+   "label": "brazier_sheet",
+   "asset_id": "6ef4e62f-41ec-42b7-92a6-46cf6e1b84c3",
+   "file": "brazier_sheet.png",
+   "sha12": "b4b66d404b55"
+  },
+  {
+   "label": "cat_sheet",
+   "asset_id": "8ebaf9fc-a03d-471d-9d52-6fb6e5554f4e",
+   "file": "cat_sheet.png",
+   "sha12": "50fc9ff4c5bd"
+  }
+ ]
+}
