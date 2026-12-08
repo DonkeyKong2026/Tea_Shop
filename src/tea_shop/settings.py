@@ -25,9 +25,9 @@ SCREW_STEPS = 400
 SCREW_STEP_DELAY_S = 0.005
 SCREW_REVERSED = False
 
-# Base (yaw), shoulder, elbow. Not reversed means: base turns left seen from
-# above, shoulder and elbow lift, when their angle increases.
-ARM_REVERSED = (False, False, False)
+# Arm base (yaw), shoulder. Not reversed means: base turns left seen from
+# above, shoulder lifts, when their angle increases.
+ARM_REVERSED = (False, False)
 
 # Pumps
 PUMP_SECONDS = 3.0
@@ -35,15 +35,16 @@ MILK_SECONDS = 2.0
 
 # Arm: where the cup is picked up (on the turntable, at the pump station) and set
 # down (on the stand), in mm: x forward, y right, z = the surface the cup stands on.
+# The elbow is fixed, so both must sit at the arm's one reach distance
+# (hardware/arm.py: reach_mm()); main.py refuses to start if either doesn't.
 ARM_PICKUP_MM = (300, -50, 50)
 ARM_STAND_MM = (300, 50, 50)
 ARM_MOVE_S = 4.0
 ARM_CARRY_S = 6.0
 
-# Touchscreen frame rates (active screens, waiting screens). The Pi's 3.5-inch SPI
-# screen can't show much more than 12 fps, and drawing less often on the waiting
-# screens leaves the CPU free to time the range finder's echoes. On a laptop,
-# steady 25 ms frames look smoother than an uneven 60 fps.
+# Screen frame rates (active screens, waiting screens). Drawing less often on
+# the waiting screens leaves the CPU free to time the range finder's echoes. On
+# a laptop, steady 25 ms frames look smoother than an uneven 60 fps.
 PI_FPS = (12, 8)
 SIM_FPS = (40, 30)
 SIM_SCALE = 2

@@ -95,8 +95,8 @@ def test_awake_when_sensor_says_so_or_touched_recently():
 
 
 def test_menu_has_one_tea_per_pump():
-    from pins import MCP_PUMPS
-    assert len(MENU) == len(MCP_PUMPS)
+    from pins import PUMP_PINS
+    assert len(MENU) == len(PUMP_PINS)
     for tea in MENU:
         assert tea.icon in ("phin", "leaf", "bean")
         assert tea.name and tea.local and tea.blurb

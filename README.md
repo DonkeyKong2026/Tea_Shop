@@ -1,6 +1,6 @@
 # Tea_Shop: Diddy Kong Instrumentation Co.
 
-Our final project for Scientific Instrumentation (PHYS-351). It's a Raspberry Pi milk tea machine. A customer walks up, picks one of three drinks on the touchscreen, and pays by tapping a card on the range finder. The machine then drops a cup with the screw dispenser, turns it to the pumps on the turntable, pours the drink and milk, and the 3-axis arm carries the cup to the stand.
+Our final project for Scientific Instrumentation (PHYS-351). It's a Raspberry Pi milk tea machine. A customer walks up, picks one of three drinks on the screen, and pays by tapping a card on the range finder. The machine then drops a cup with the screw dispenser, turns it to the pumps on the turntable, pours the drink and milk, and the 2-axis arm carries the cup to the stand.
 
 Our project journal is published with GitHub Pages at <https://donkeykong2026.github.io/Tea_Shop/>, served from `index.html`.
 
@@ -15,7 +15,7 @@ assets/images/          Images used by the website
 
 ## How it works
 
-1. **Wake:** the HC-SR04 range finder sees someone within 50 cm, and the touchscreen shows a welcome screen.
+1. **Wake:** the HC-SR04 range finder sees someone within 50 cm, and the screen shows a welcome screen.
 2. **Order:** Continue opens the menu; the customer taps one of three drinks, then ORDER.
 3. **Pay:** the screen asks for a card. Holding a card within 5 cm of the same range finder for three readings counts as paying (Cancel, or 60 s without a tap, returns to the menu).
 4. **Make:** the cup screw drops a cup, the turntable turns a quarter turn to the pumps, the chosen drink's pump (1-3) runs, then the milk pump (4).
@@ -40,55 +40,46 @@ ECHO outputs 5 V. Without the divider it can damage the Pi's 3.3 V GPIO pins.
 
 Pi pins are BCM GPIO numbers. "Header" is the physical pin on the 40-pin header. Taken from `src/tea_shop/pins.py`. Run `python3 pins.py` in `src/tea_shop/` to print the table and check for pins used twice.
 
+Every part is wired straight to the Pi (there is no GPIO extender and no touchscreen on the header). All 26 usable pins are taken except GPIO 4.
+
 ### Raspberry Pi GPIO
 
 | GPIO | Header | Connected to |
 |---|---|---|
 | 0 | 27 | Do not use (HAT ID EEPROM) |
 | 1 | 28 | Do not use (HAT ID EEPROM) |
-| 2 | 3 | I2C SDA: MCP23017 GPIO extender |
-| 3 | 5 | I2C SCL: MCP23017 GPIO extender |
-| 4 | 7 | Free: optional second HC-SR04 for card taps (trigger) |
+| 2 | 3 | I2C SDA: MCP9808 temperature sensor |
+| 3 | 5 | I2C SCL: MCP9808 temperature sensor |
+| 4 | 7 | Free |
 | 5 | 29 | HC-SR04 range finder TRIG (wake + card tap) |
 | 6 | 31 | HC-SR04 range finder ECHO (through the voltage divider) |
-| 7 | 26 | Touchscreen SPI0 CE1 (touch chip select) |
-| 8 | 24 | Touchscreen SPI0 CE0 (LCD chip select) |
-| 9 | 21 | Touchscreen SPI0 MISO |
-| 10 | 19 | Touchscreen SPI0 MOSI |
-| 11 | 23 | Touchscreen SPI0 SCLK |
-| 12 | 32 | 3-axis arm claw servo (DS3225) signal |
+| 7 | 26 | Arm shoulder DRV8833 IN1 |
+| 8 | 24 | Arm shoulder DRV8833 IN2 |
+| 9 | 21 | Milk pump enable |
+| 10 | 19 | Arm base DRV8833 IN1 |
+| 11 | 23 | Arm base DRV8833 IN2 |
+| 12 | 32 | Arm claw servo (DS3225) signal |
 | 13 | 33 | Cup screw DRV8833 IN4 |
-| 14 | 8 | Free (UART TX) |
-| 15 | 10 | Free (UART RX) |
+| 14 | 8 | Arm shoulder DRV8833 IN3 |
+| 15 | 10 | Arm shoulder DRV8833 IN4 |
 | 16 | 36 | Cup screw DRV8833 IN3 |
-| 17 | 11 | Touchscreen touch IRQ |
-| 18 | 12 | Free |
-| 19 | 35 | Free: optional second HC-SR04 for card taps (echo, through a divider) |
+| 17 | 11 | Pump 1 (drink 1) enable |
+| 18 | 12 | Arm base DRV8833 IN3 |
+| 19 | 35 | Arm base DRV8833 IN4 |
 | 20 | 38 | Cup screw DRV8833 IN1 |
 | 21 | 40 | Cup screw DRV8833 IN2 |
 | 22 | 15 | Turntable DRV8833 IN3 |
 | 23 | 16 | Turntable DRV8833 IN1 |
-| 24 | 18 | Touchscreen LCD data/command |
-| 25 | 22 | Touchscreen LCD reset |
+| 24 | 18 | Pump 2 (drink 2) enable |
+| 25 | 22 | Pump 3 (drink 3) enable |
 | 26 | 37 | Turntable DRV8833 IN4 |
 | 27 | 13 | Turntable DRV8833 IN2 |
 
-### MCP23017 GPIO extender (I2C address 0x20, A0-A2 to ground)
+While the Pi boots, GPIO 2-8 float high and GPIO 9-27 float low. The pumps are on pins that start low, so none runs at boot, and each stepper coil's two inputs start at the same level (both low = off, both high = brake), so no coil is powered before the program starts.
 
-| Pin | Chip pin | Connected to |
-|---|---|---|
-| GPA0-GPA3 | 21-24 | 3-axis arm base (yaw) DRV8833 IN1-IN4 |
-| GPA4-GPA7 | 25-28 | 3-axis arm shoulder DRV8833 IN1-IN4 |
-| GPB0-GPB3 | 1-4 | 3-axis arm elbow DRV8833 IN1-IN4 |
-| GPB4 | 5 | Pump 1 (drink 1) enable |
-| GPB5 | 6 | Pump 2 (drink 2) enable |
-| GPB6 | 7 | Pump 3 (drink 3) enable |
-| GPB7 | 8 | Pump 4 (milk) enable |
+Turn SPI and the serial console off (`sudo raspi-config` → Interface Options), so GPIO 7-11, 14 and 15 work as plain pins. Turn I2C on.
 
-MCP23017 power and address: VDD (9) and RESET (18) to Pi 3V3 (header 1); VSS (10)
-and A0-A2 (15-17) to Pi ground (header 6); SDA (13) to GPIO 2, SCL (12) to GPIO 3.
-
-### DRV8833 stepper drivers (all five)
+### DRV8833 stepper drivers (all four)
 
 | DRV8833 pin | Connected to |
 |---|---|
@@ -101,13 +92,24 @@ and A0-A2 (15-17) to Pi ground (header 6); SDA (13) to GPIO 2, SCL (12) to GPIO 
 | 100 µF capacitor | + leg to VCC, - leg to GND |
 
 The claw servo's red wire goes to the servo supply +, brown/black to the servo
-supply - and Pi ground, orange/white to GPIO 12.
+supply - and Pi ground, orange/white to GPIO 12. Each pump is switched through a
+MOSFET or relay board, never straight from a Pi pin.
+
+### MCP9808 temperature sensor
+
+| MCP9808 pin | Connected to |
+|---|---|
+| VDD | Pi 3V3 (header 1) |
+| GND | Pi ground (header 6) |
+| SDA | GPIO 2 (header 3) |
+| SCL | GPIO 3 (header 5) |
+| A0, A1, A2 | Ground (address 0x18) |
 
 ### I2C addresses
 
 | Address | Device |
 |---|---|
-| 0x20 | MCP23017 GPIO extender |
+| 0x18 | MCP9808 temperature sensor |
 
 ## Running code on the Pi
 Run scripts from their own folder so local imports resolve:

@@ -83,16 +83,13 @@ def build_sim(sink, delay_s=None):
 
 
 def build_real(sink):
-    """The real parts on the Pi's GPIO pins and the MCP23017 extender."""
+    """The real parts, all on the Pi's GPIO pins."""
     from hardware import gpio_devices
     from hardware.arm import Arm
-    from hardware.i2c_bus import I2cBus
-    from hardware.mcp23017 import Mcp23017
     from hardware.pumps import Pump
     import pins
 
     gpio_devices.setup()
-    mcp = Mcp23017(I2cBus(), pins.MCP23017_ADDR)
     turntable = gpio_devices.Stepper(pins.TURNTABLE_PINS, settings.TURNTABLE_STEPS,
                                      settings.TURNTABLE_STEP_DELAY_S, settings.TURNTABLE_REVERSED)
     screw = gpio_devices.Stepper(pins.SCREW_PINS, settings.SCREW_STEPS, settings.SCREW_STEP_DELAY_S,
@@ -102,12 +99,16 @@ def build_real(sink):
         card_sensor = wake_sensor
     else:
         card_sensor = gpio_devices.DistanceSensor(*pins.CARD_SENSOR_PINS)
-    arm = Arm(mcp, pins.ARM_SERVO, (pins.MCP_ARM_YAW, pins.MCP_ARM_SHOULDER, pins.MCP_ARM_ELBOW),
-              settings.ARM_REVERSED, settings.ARM_PICKUP_MM, settings.ARM_STAND_MM,
-              settings.ARM_MOVE_S, settings.ARM_CARRY_S)
+    arm_joint_pins = (pins.ARM_BASE_PINS, pins.ARM_SHOULDER_PINS)
+    arm_outputs = gpio_devices.OutputPins(pin for joint in arm_joint_pins for pin in joint)
+    arm = Arm(arm_outputs, pins.ARM_SERVO, arm_joint_pins, settings.ARM_REVERSED,
+              settings.ARM_PICKUP_MM, settings.ARM_STAND_MM, settings.ARM_MOVE_S, settings.ARM_CARRY_S)
+    pump_switches = [gpio_devices.OutputPin(pin) for pin in pins.PUMP_PINS]
+    milk_switch = gpio_devices.OutputPin(pins.MILK_PIN)
 
     def safe_stop():
-        run_all([mcp.all_off, turntable.release, screw.release])
+        run_all([*(switch.off for switch in pump_switches), milk_switch.off, arm_outputs.all_off,
+                 turntable.release, screw.release])
 
     def cleanup():
         run_all([safe_stop, arm.stop, gpio_devices.cleanup])
@@ -117,9 +118,8 @@ def build_real(sink):
         card_sensor=card_sensor,
         screw=screw,
         turntable=turntable,
-        pumps=[Pump(f"pump {i + 1}", mcp.output(pin), settings.PUMP_SECONDS)
-               for i, pin in enumerate(pins.MCP_PUMPS)],
-        milk=Pump("milk", mcp.output(pins.MCP_MILK), settings.MILK_SECONDS),
+        pumps=[Pump(f"pump {i + 1}", switch, settings.PUMP_SECONDS) for i, switch in enumerate(pump_switches)],
+        milk=Pump("milk", milk_switch, settings.MILK_SECONDS),
         arm=arm,
         safe_stop=safe_stop,
         cleanup=cleanup,

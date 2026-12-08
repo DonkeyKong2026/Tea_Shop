@@ -1,4 +1,4 @@
-"""Pumps switched on and off through MCP23017 pins (MOSFET or relay boards)."""
+"""Pumps switched on and off through Pi pins (MOSFET or relay boards)."""
 import time
 
 

@@ -22,6 +22,40 @@ def cleanup():
     GPIO.cleanup()
 
 
+class OutputPins:
+    """A group of Pi pins used as outputs, starting low. The arm drives its joint coils through one."""
+
+    def __init__(self, pins):
+        self.pins = tuple(pins)
+        for pin in self.pins:
+            GPIO.setup(pin, GPIO.OUT, initial=GPIO.LOW)
+
+    def write_pins(self, pins, levels):
+        """Set each of these pins to its level, leaving the others as they are."""
+        for pin, level in zip(pins, levels):
+            GPIO.output(pin, level)
+
+    def all_off(self):
+        """Set every pin in the group low."""
+        self.write_pins(self.pins, [0] * len(self.pins))
+
+
+class OutputPin:
+    """One Pi pin used as an on/off switch, starting off. Each pump's MOSFET or relay board is on one."""
+
+    def __init__(self, pin):
+        self.pin = pin
+        GPIO.setup(pin, GPIO.OUT, initial=GPIO.LOW)
+
+    def on(self):
+        """Drive the pin high."""
+        GPIO.output(self.pin, GPIO.HIGH)
+
+    def off(self):
+        """Drive the pin low."""
+        GPIO.output(self.pin, GPIO.LOW)
+
+
 class Stepper:
     """A stepper on a DRV8833 driven by four Pi pins, in full steps. Used for the turntable and the cup screw.
 
