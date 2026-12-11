@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1B2142">
+<meta name="format-detection" content="telephone=no">
+<title>Tea Shop</title>
+<link rel="manifest" href="/static/manifest.json">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<canvas id="scene" aria-label="Tea Shop street scene"></canvas>
+<div id="badge" class="badge" hidden><span class="dot"></span>Reconnecting…</div>
+<div id="debug" class="debug" hidden>
+  <div class="debug-row">
+    <button data-close="true">Walk up</button>
+    <button data-close="false">Walk away</button>
+    <button id="dbg-tap">Tap card</button>
+  </div>
+  <pre id="dbg-state">no state yet</pre>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

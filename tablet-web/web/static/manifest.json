@@ -1,0 +1,17 @@
+{
+  "name": "Tea Shop",
+  "short_name": "Tea Shop",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1B2142",
+  "theme_color": "#1B2142",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
